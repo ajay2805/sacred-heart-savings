@@ -314,15 +314,27 @@ async function seedIfNeeded(b) {
   }
   await b.run("DELETE FROM settings WHERE key = 'seetu_name'");
 
+  // Clean up any duplicate member rows created by concurrent serverless cold-start seeding
+  await b.run(`
+    DELETE FROM members
+    WHERE id NOT IN (
+      SELECT MIN(id) FROM members GROUP BY serial_no, name
+    )
+    AND (SELECT COUNT(*) FROM payments WHERE member_id = members.id) = 0
+    AND (SELECT COUNT(*) FROM kulukal_winners WHERE member_id = members.id) = 0
+  `);
+
+  const seededFlag = await b.get("SELECT value FROM settings WHERE key = 'members_seeded_v1'");
   const memberCount = (await b.get('SELECT COUNT(*) as cnt FROM members')).cnt;
-  if (memberCount === 0) {
+  if (memberCount === 0 && !seededFlag) {
     await b.batch(
-      INITIAL_MEMBERS.map((m) => ({
-        sql: 'INSERT INTO members (serial_no, name, shares, notes) VALUES (?, ?, ?, ?)',
-        args: [m.serial_no, m.name, m.shares, ''],
+      INITIAL_MEMBERS.map((m, idx) => ({
+        sql: 'INSERT OR IGNORE INTO members (id, serial_no, name, shares, notes) VALUES (?, ?, ?, ?, ?)',
+        args: [idx + 1, m.serial_no, m.name, m.shares, ''],
       }))
     );
   }
+  await b.run("INSERT OR IGNORE INTO settings (key, value) VALUES ('members_seeded_v1', '1')");
 
   const monthCount = (await b.get('SELECT COUNT(*) as cnt FROM months')).cnt;
   if (monthCount === 0) {
@@ -335,7 +347,7 @@ async function seedIfNeeded(b) {
       const ym = addMonthsYM(startYM, i - 1);
       const [y, mo] = ym.split('-').map(Number);
       stmts.push({
-        sql: 'INSERT INTO months (month_number, label, month_ym, kulukal_date) VALUES (?, ?, ?, ?)',
+        sql: 'INSERT OR IGNORE INTO months (month_number, label, month_ym, kulukal_date) VALUES (?, ?, ?, ?)',
         args: [i, `Month ${i} (${formatMonthLabel(ym)})`, ym, firstSundayOfMonth(y, mo)],
       });
     }
@@ -346,19 +358,19 @@ async function seedIfNeeded(b) {
   if (userCount === 0) {
     await b.batch([
       {
-        sql: 'INSERT INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
+        sql: 'INSERT OR IGNORE INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
         args: ['Treasurer', 'admin', hashPin('1234')],
       },
       {
-        sql: 'INSERT INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
+        sql: 'INSERT OR IGNORE INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
         args: ['Shamin', 'collector', hashPin('1111')],
       },
       {
-        sql: 'INSERT INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
+        sql: 'INSERT OR IGNORE INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
         args: ['Shyjan', 'collector', hashPin('1111')],
       },
       {
-        sql: 'INSERT INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
+        sql: 'INSERT OR IGNORE INTO users (name, role, pin_hash, active) VALUES (?, ?, ?, 1)',
         args: ['Merlin Libin', 'collector', hashPin('1111')],
       },
     ]);
