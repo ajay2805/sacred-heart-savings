@@ -447,9 +447,6 @@ function openLoginModal(onSuccess = null) {
         <label>PIN</label>
         <input id="loginPin" type="password" inputmode="numeric" class="input" placeholder="Enter your PIN" required />
       </div>
-      <div style="font-size:0.78rem;background:var(--surface-alt);border:1px solid var(--border);padding:8px 10px;border-radius:7px;color:var(--text-muted)">
-        Default Collector PIN: <strong>1111</strong> (change your PIN anytime from the top bar).
-      </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="btnViewReadOnly">Continue Read-Only</button>
         <button type="submit" class="btn btn-primary">Sign In</button>
