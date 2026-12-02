@@ -248,10 +248,6 @@ async function loadInitialState() {
   state.data = data;
   syncQuickCollectorDefault();
   renderAll();
-
-  if (!data.current_user && !state.dismissedLoginPrompt) {
-    openLoginModal();
-  }
 }
 
 function syncQuickCollectorDefault() {
