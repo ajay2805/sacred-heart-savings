@@ -40,6 +40,30 @@ function fmtINR(amount) {
   return '₹' + num.toLocaleString('en-IN');
 }
 
+const MONTH_NAMES_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function fmtDate(val) {
+  if (!val) return '';
+  const datePart = String(val).slice(0, 10);
+  const m = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return String(val);
+  const [, yyyy, mm, dd] = m;
+  const fmt = state.data?.settings?.date_format || 'DD/MM/YYYY';
+  if (fmt === 'DD-MM-YYYY') return `${dd}-${mm}-${yyyy}`;
+  if (fmt === 'DD MMM YYYY') return `${dd} ${MONTH_NAMES_SHORT[Number(mm) - 1] || mm} ${yyyy}`;
+  if (fmt === 'MM/DD/YYYY') return `${mm}/${dd}/${yyyy}`;
+  if (fmt === 'YYYY-MM-DD') return `${yyyy}-${mm}-${dd}`;
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function fmtDateTime(val) {
+  if (!val) return '';
+  const s = String(val);
+  const dateStr = fmtDate(s);
+  const timeMatch = s.match(/(\d{2}:\d{2})/);
+  return timeMatch ? `${dateStr} ${timeMatch[1]}` : dateStr;
+}
+
 function currentUser() {
   return state.data?.current_user || null;
 }
@@ -377,7 +401,7 @@ function renderMonthStrip() {
   const { months, settings } = state.data;
   const activeMonthObj = months.find((m) => m.month_number === state.selectedMonth) || months[0];
   document.getElementById('selectedMonthMeta').textContent = activeMonthObj
-    ? `${activeMonthObj.label} · 1st Sunday Draw: ${activeMonthObj.kulukal_date || 'Not set'}`
+    ? `${activeMonthObj.label} · 1st Sunday Draw: ${activeMonthObj.kulukal_date ? fmtDate(activeMonthObj.kulukal_date) : 'Not set'}`
     : '';
 
   const strip = document.getElementById('monthStrip');
@@ -620,7 +644,7 @@ function renderCollectionsTab(container) {
           · <span>By <strong>${esc(p.collected_by)}</strong></span>
           · <span class="badge badge-info">${esc(p.payment_mode)}</span>
           · ${renderPaymentBadge(p)}
-          · <span style="color:var(--text-muted)">${esc(p.paid_date)}</span>
+          · <span style="color:var(--text-muted)">${esc(fmtDate(p.paid_date))}</span>
           ${p.receipt_ref ? `· <span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
           ${p.verification_status === 'Rejected' && p.rejection_reason ? `<div style="color:var(--danger);font-size:0.75rem">Reason: ${esc(p.rejection_reason)}</div>` : ''}
         </div>
@@ -663,7 +687,7 @@ function renderCollectionsTab(container) {
               <div style="font-size:0.85rem">
                 <strong>#${mem?.serial_no} ${esc(mem?.name || 'Unknown')}</strong> —
                 <strong>${fmtINR(p.amount)}</strong> via <span class="badge badge-info">${esc(p.payment_mode)}</span>
-                · Collected by <strong>${esc(p.collected_by)}</strong> on ${esc(p.paid_date)}
+                · Collected by <strong>${esc(p.collected_by)}</strong> on ${esc(fmtDate(p.paid_date))}
                 ${p.receipt_ref ? `· Ref: ${esc(p.receipt_ref)}` : ''}
               </div>
               <div style="display:flex;gap:6px">
@@ -993,7 +1017,7 @@ function renderCollectionsTab(container) {
               <div><strong>Amount:</strong> <strong style="color:var(--primary)">${fmtINR(amount)}</strong></div>
               <div><strong>Collected By:</strong> ${esc(effectiveCollector)}</div>
               <div><strong>Mode:</strong> ${esc(state.quickDefaults.payment_mode)}</div>
-              <div><strong>Date:</strong> ${esc(state.quickDefaults.paid_date)}</div>
+              <div><strong>Date:</strong> ${esc(fmtDate(state.quickDefaults.paid_date))}</div>
               <div><strong>Status:</strong> ${user.role === 'admin' ? 'Verified Immediately (Admin)' : 'Pending Admin Verification'}</div>
             </div>
           `,
@@ -1331,7 +1355,7 @@ function renderKulukalTab(container) {
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
         <span class="badge badge-info">${monthWinners.length} / ${totalSlots} Recorded</span>
         <span class="badge badge-paid">Paid Out: ${fmtINR(paidOutTotal)}</span>
-        ${admin ? `<button id="btnEditMonthDate" class="btn btn-secondary btn-sm no-print">Edit Draw Date (${esc(monthObj?.kulukal_date || 'Set')})</button>` : ''}
+        ${admin ? `<button id="btnEditMonthDate" class="btn btn-secondary btn-sm no-print">Edit Draw Date (${esc(monthObj?.kulukal_date ? fmtDate(monthObj.kulukal_date) : 'Set')})</button>` : ''}
       </div>
     </div>
 
@@ -1365,7 +1389,7 @@ function renderKulukalTab(container) {
                 <div style="font-size:0.82rem;background:var(--surface-alt);padding:8px 10px;border-radius:7px;border:1px solid var(--border)">
                   ${
                     isPaid
-                      ? `Paid <strong>${fmtINR(winner.payout_amount)}</strong> by <strong>${esc(winner.paid_by || '—')}</strong> via <strong>${esc(winner.payout_mode || 'Cash')}</strong> on <strong>${esc(winner.payout_date || '—')}</strong>`
+                      ? `Paid <strong>${fmtINR(winner.payout_amount)}</strong> by <strong>${esc(winner.paid_by || '—')}</strong> via <strong>${esc(winner.payout_mode || 'Cash')}</strong> on <strong>${esc(winner.payout_date ? fmtDate(winner.payout_date) : '—')}</strong>`
                       : `Winner recorded — ${fmtINR(winner.payout_amount)} payout not yet marked as given.`
                   }
                   ${winner.notes ? `<div style="margin-top:4px;color:var(--text-muted)">Note: ${esc(winner.notes)}</div>` : ''}
@@ -1906,7 +1930,7 @@ function renderReconciliationTab(container) {
                           : `<span class="badge badge-partial">⏳ Pending</span>`;
                       return `
                         <tr>
-                          <td class="mono">${esc(p.paid_date)}</td>
+                          <td class="mono">${esc(fmtDate(p.paid_date))}</td>
                           <td>M${p.month_number}</td>
                           <td><strong>${esc(m?.name || 'Unknown')}</strong></td>
                           <td class="num mono" style="font-weight:600">${fmtINR(p.amount)}</td>
@@ -1945,7 +1969,7 @@ function renderReconciliationTab(container) {
                     .map(
                       (a) => `
                     <tr>
-                      <td class="mono" style="font-size:0.78rem;color:var(--text-muted)">${esc(a.created_at)}</td>
+                      <td class="mono" style="font-size:0.78rem;color:var(--text-muted)">${esc(fmtDateTime(a.created_at))}</td>
                       <td><strong>${esc(a.actor_name)}</strong></td>
                       <td><span class="badge ${a.actor_role === 'admin' ? 'badge-info' : 'badge-neutral'}">${esc(a.actor_role)}</span></td>
                       <td class="mono" style="font-size:0.78rem">${esc(a.action)}</td>
@@ -2136,6 +2160,16 @@ function renderMembersTab(container) {
             </div>
           </div>
           <div class="field">
+            <label>Display Date Format</label>
+            <select id="setDateFormat" class="select" ${admin ? '' : 'disabled'}>
+              <option value="DD/MM/YYYY" ${settings.date_format === 'DD/MM/YYYY' ? 'selected' : ''}>DD/MM/YYYY (e.g. 02/12/2026)</option>
+              <option value="DD-MM-YYYY" ${settings.date_format === 'DD-MM-YYYY' ? 'selected' : ''}>DD-MM-YYYY (e.g. 02-12-2026)</option>
+              <option value="DD MMM YYYY" ${settings.date_format === 'DD MMM YYYY' ? 'selected' : ''}>DD MMM YYYY (e.g. 02 Dec 2026)</option>
+              <option value="YYYY-MM-DD" ${settings.date_format === 'YYYY-MM-DD' ? 'selected' : ''}>YYYY-MM-DD (e.g. 2026-12-02)</option>
+              <option value="MM/DD/YYYY" ${settings.date_format === 'MM/DD/YYYY' ? 'selected' : ''}>MM/DD/YYYY (e.g. 12/02/2026)</option>
+            </select>
+          </div>
+          <div class="field">
             <label>Quick-Pick Collectors (comma separated)</label>
             <input id="setCollectors" type="text" class="input" value="${esc(settings.collectors.join(', '))}" ${admin ? '' : 'disabled'} />
           </div>
@@ -2249,6 +2283,7 @@ function renderMembersTab(container) {
             share_amount: Number(document.getElementById('setShareAmt').value),
             payout_amount: Number(document.getElementById('setPayoutAmt').value),
             draws_per_month: Number(document.getElementById('setDrawsPerMonth').value),
+            date_format: document.getElementById('setDateFormat').value,
             collectors,
             payment_modes,
           }),
@@ -2506,7 +2541,7 @@ function exportMonthCSV(monthNumber) {
       [...new Set(pays.map((p) => p.collected_by))].join(' / '),
       [...new Set(pays.map((p) => p.payment_mode))].join(' / '),
       [...new Set(pays.map((p) => p.verification_status))].join(' / '),
-      pays.map((p) => p.paid_date).join(' / '),
+      pays.map((p) => fmtDate(p.paid_date)).join(' / '),
     ]);
   }
   downloadCSV(`savings-month-${monthNumber}.csv`, rows);
@@ -2536,7 +2571,7 @@ function exportAuditCSV() {
     const m = byId.get(p.member_id);
     rows.push([
       p.id,
-      p.paid_date,
+      fmtDate(p.paid_date),
       p.month_number,
       m?.serial_no || '',
       m?.name || '',

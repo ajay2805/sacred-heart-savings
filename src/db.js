@@ -305,6 +305,7 @@ async function seedIfNeeded(b) {
     total_months: '10',
     draws_per_month: '6',
     start_month: '2026-12',
+    date_format: 'DD/MM/YYYY',
     collectors: JSON.stringify(['Treasurer', 'Shamin', 'Shyjan', 'Merlin Libin']),
     payment_modes: JSON.stringify(['Cash', 'GPay / UPI', 'PhonePe', 'Bank Transfer']),
   };
@@ -397,6 +398,7 @@ export async function getAllSettings() {
     total_months: Number(obj.total_months || 10),
     draws_per_month: Number(obj.draws_per_month || 6),
     start_month: obj.start_month || '2026-12',
+    date_format: obj.date_format || 'DD/MM/YYYY',
     collectors: safeJsonParse(obj.collectors, ['Treasurer']),
     payment_modes: safeJsonParse(obj.payment_modes, ['Cash', 'GPay / UPI', 'Bank Transfer']),
   };
