@@ -15,37 +15,63 @@ const IS_CLOUD_DB = Boolean(process.env.TURSO_DATABASE_URL);
 let backend = null;
 let initPromise = null;
 
+async function withRetry(fn, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const msg = String(err?.message || err || '');
+      const transient =
+        err?.code === 'ECONNRESET' ||
+        err?.code === 'ETIMEDOUT' ||
+        err?.code === 'UND_ERR_CONNECT_TIMEOUT' ||
+        /fetch failed|timeout|socket|network|502|503|504|HRANA/i.test(msg);
+      if (!transient || i === attempts - 1) throw err;
+      await new Promise((r) => setTimeout(r, 350 * (i + 1)));
+    }
+  }
+  throw lastErr;
+}
+
 async function createBackend() {
   if (IS_CLOUD_DB) {
     const { createClient } = await import('@libsql/client');
+    const rawUrl = process.env.TURSO_DATABASE_URL || '';
+    const tursoUrl = rawUrl.startsWith('libsql://')
+      ? rawUrl.replace(/^libsql:\/\//i, 'https://')
+      : rawUrl;
     const client = createClient({
-      url: process.env.TURSO_DATABASE_URL,
+      url: tursoUrl,
       authToken: process.env.TURSO_AUTH_TOKEN || undefined,
     });
     return {
       mode: 'turso',
       async get(sql, ...args) {
-        const res = await client.execute({ sql, args });
+        const res = await withRetry(() => client.execute({ sql, args }));
         return res.rows[0] ? { ...res.rows[0] } : undefined;
       },
       async all(sql, ...args) {
-        const res = await client.execute({ sql, args });
+        const res = await withRetry(() => client.execute({ sql, args }));
         return res.rows.map((r) => ({ ...r }));
       },
       async run(sql, ...args) {
-        const res = await client.execute({ sql, args });
+        const res = await withRetry(() => client.execute({ sql, args }));
         return {
           lastInsertRowid: Number(res.lastInsertRowid || 0),
           changes: Number(res.rowsAffected || 0),
         };
       },
       async exec(sql) {
-        await client.executeMultiple(sql);
+        await withRetry(() => client.executeMultiple(sql));
       },
       async batch(statements) {
-        await client.batch(
-          statements.map((s) => ({ sql: s.sql, args: s.args || [] })),
-          'write'
+        await withRetry(() =>
+          client.batch(
+            statements.map((s) => ({ sql: s.sql, args: s.args || [] })),
+            'write'
+          )
         );
       },
     };
@@ -173,6 +199,17 @@ export async function ensureDbReady() {
   if (!initPromise) {
     initPromise = (async () => {
       backend = await createBackend();
+
+      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v2 is set
+      try {
+        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v2'");
+        if (readyRow?.value === '1') {
+          return;
+        }
+      } catch {
+        // Table does not exist yet — run full initialization below
+      }
+
       await backend.exec(`
         CREATE TABLE IF NOT EXISTS settings (
           key TEXT PRIMARY KEY,
@@ -286,6 +323,9 @@ export async function ensureDbReady() {
       }
 
       await seedIfNeeded(backend);
+      await backend.run(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v2', '1')"
+      );
     })().catch((err) => {
       initPromise = null;
       backend = null;

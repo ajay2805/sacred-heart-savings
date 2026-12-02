@@ -207,12 +207,40 @@ async function api(url, options = {}) {
   if (state.token) {
     headers['X-Auth-Token'] = state.token;
   }
-  const res = await fetch(url, { ...options, headers });
-  const json = await res.json();
-  if (!res.ok) {
-    throw new Error(json.error || 'Request failed');
+  const method = (options.method || 'GET').toUpperCase();
+  const maxAttempts = method === 'GET' ? 3 : 1;
+  let lastErr;
+
+  for (let i = 0; i < maxAttempts; i++) {
+    try {
+      const res = await fetch(url, { ...options, headers });
+      const text = await res.text();
+      let json = {};
+      try {
+        json = text ? JSON.parse(text) : {};
+      } catch {
+        json = { error: `Server error (${res.status})` };
+      }
+      if (!res.ok) {
+        const err = new Error(json.error || `Request failed (${res.status})`);
+        if (res.status >= 500 && i < maxAttempts - 1) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+          continue;
+        }
+        throw err;
+      }
+      return json;
+    } catch (err) {
+      lastErr = err;
+      if (i < maxAttempts - 1 && (err.name === 'TypeError' || /Server error|50\d/.test(err.message))) {
+        await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+        continue;
+      }
+      throw err;
+    }
   }
-  return json;
+  throw lastErr;
 }
 
 async function loadInitialState() {

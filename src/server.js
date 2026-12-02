@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureDbReady, getLanUrls } from './db.js';
+import { getLanUrls } from './db.js';
 import { handleApi, sendJson, SECURITY_HEADERS } from './apiHandler.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -67,18 +67,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-ensureDbReady()
-  .then(() => {
-    server.listen(PORT, '0.0.0.0', () => {
-      const lan = getLanUrls(PORT);
-      console.log(`Sacred Heart of Jesus Church (Ilinar Iyakam) Savings Tracker running:`);
-      console.log(`  Local: http://localhost:${PORT}`);
-      for (const url of lan) {
-        console.log(`  Wi-Fi / LAN (for phones): ${url}`);
-      }
-    });
-  })
-  .catch((err) => {
-    console.error('Failed to initialize database:', err);
-    process.exit(1);
-  });
+server.listen(PORT, '0.0.0.0', () => {
+  const lan = getLanUrls(PORT);
+  console.log(`Sacred Heart of Jesus Church (Ilinar Iyakam) Savings Tracker running:`);
+  console.log(`  Local: http://localhost:${PORT}`);
+  for (const url of lan) {
+    console.log(`  Wi-Fi / LAN (for phones): ${url}`);
+  }
+});
