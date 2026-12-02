@@ -728,28 +728,51 @@ tr:hover td {
 }
 
 /* Matrix Table */
+.matrix-wrap {
+  max-height: 70vh;
+  overflow: auto;
+}
+
 .matrix-table th,
 .matrix-table td {
   padding: 7px 8px;
   font-size: 0.8rem;
   text-align: center;
+  white-space: nowrap;
+}
+
+.matrix-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 
 .matrix-table th:first-child,
-.matrix-table td:first-child,
-.matrix-table th:nth-child(2),
-.matrix-table td:nth-child(2) {
+.matrix-table td:first-child {
   text-align: left;
   position: sticky;
   left: 0;
+  min-width: 36px;
+  width: 36px;
   background: var(--surface);
   z-index: 2;
 }
 
 .matrix-table th:nth-child(2),
 .matrix-table td:nth-child(2) {
-  left: 38px;
+  text-align: left;
+  position: sticky;
+  left: 36px;
+  min-width: 112px;
+  background: var(--surface);
   border-right: 1px solid var(--border);
+  z-index: 2;
+}
+
+.matrix-table thead th:first-child,
+.matrix-table thead th:nth-child(2) {
+  background: var(--surface-alt);
+  z-index: 4;
 }
 
 .matrix-cell-paid {
@@ -785,8 +808,10 @@ tr:hover td {
   border-radius: 12px;
   width: 100%;
   max-width: 520px;
-  max-height: 92vh;
-  overflow-y: auto;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   box-shadow: var(--shadow-md);
   border: 1px solid var(--border);
   border-top: 4px solid var(--primary);
@@ -794,16 +819,18 @@ tr:hover td {
 }
 
 .modal-header {
-  padding: 14px 18px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
+  background: var(--surface);
 }
 
 .modal-header h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   color: var(--primary-dark);
 }
 
@@ -818,7 +845,9 @@ tr:hover td {
 }
 
 .modal-body {
-  padding: 16px 18px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1 1 auto;
 }
 
 .form-grid {
@@ -1003,36 +1032,67 @@ tr:hover td {
 
 /* Mobile breakpoint */
 @media (max-width: 768px) {
+  .topbar {
+    position: static;
+  }
   .topbar-inner {
-    padding: 10px 14px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .brand {
+    flex: 1 1 100%;
+    gap: 10px;
   }
   .brand-icon {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
   }
   .brand h1 {
-    font-size: 1.04rem;
+    font-size: 1rem;
   }
   .brand-sub {
-    font-size: 0.75rem;
+    font-size: 0.73rem;
   }
   .topbar-actions {
     width: 100%;
     justify-content: space-between;
+    gap: 6px;
   }
   .auth-pill {
-    flex: 1 1 auto;
+    flex: 1 1 100%;
     justify-content: space-between;
+    padding: 4px 6px 4px 10px;
   }
   .tabs {
-    padding: 0 10px;
+    padding: 6px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+    overflow-x: visible;
   }
   .tab {
-    padding: 10px 12px;
-    font-size: 0.85rem;
+    padding: 7px 10px;
+    font-size: 0.8rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-alt);
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .tab.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
   }
   .main-content {
-    padding: 12px 12px 36px;
+    padding: 10px 10px 36px;
+    gap: 10px;
+  }
+  .card {
+    padding: 12px;
+  }
+  .draws-grid {
+    grid-template-columns: 1fr;
   }
   /* Horizontal scroll strip on mobile for compact vertical space */
   .month-strip {
@@ -1040,9 +1100,11 @@ tr:hover td {
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     padding-bottom: 4px;
+    gap: 6px;
   }
   .month-pill {
-    min-width: 105px;
+    min-width: 92px;
+    padding: 7px 8px;
     flex: 0 0 auto;
     scroll-snap-align: start;
   }
@@ -1051,10 +1113,10 @@ tr:hover td {
     gap: 8px;
   }
   .kpi-card {
-    padding: 12px;
+    padding: 10px 12px;
   }
   .kpi-value {
-    font-size: 1.18rem;
+    font-size: 1.14rem;
   }
   .quick-bar {
     padding: 10px 12px;
@@ -1082,8 +1144,81 @@ tr:hover td {
   .mobile-member-list {
     display: flex;
   }
+  /* Generic responsive stacked card tables for all other tables on mobile */
+  .resp-table-wrap {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  table.resp-table,
+  table.resp-table tbody,
+  table.resp-table tr,
+  table.resp-table td {
+    display: block;
+    width: 100%;
+  }
+  table.resp-table thead {
+    display: none;
+  }
+  table.resp-table tr {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+  table.resp-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px dashed #f3e2e2;
+    text-align: right;
+    word-break: break-word;
+  }
+  table.resp-table td:last-child {
+    border-bottom: none;
+  }
+  table.resp-table td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: left;
+    flex-shrink: 0;
+  }
+  table.resp-table td.resp-empty {
+    justify-content: center;
+    text-align: center;
+  }
+  table.resp-table td.resp-empty::before {
+    display: none;
+  }
   .form-row {
     grid-template-columns: 1fr;
+  }
+  .modal-footer {
+    flex-wrap: wrap;
+    position: sticky;
+    bottom: -14px;
+    background: var(--surface);
+    padding-bottom: 12px;
+    z-index: 2;
+  }
+  .modal-footer .btn {
+    flex: 1 1 120px;
+  }
+  .dialog-actions {
+    flex-wrap: wrap;
+  }
+  .dialog-actions .btn {
+    flex: 1 1 110px;
   }
   .input,
   .select {
@@ -1093,7 +1228,7 @@ tr:hover td {
     min-height: 40px;
   }
   .btn-sm {
-    min-height: 36px;
+    min-height: 34px;
   }
 }
 

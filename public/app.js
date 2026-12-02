@@ -684,11 +684,12 @@ function renderCollectionsTab(container) {
             const mem = memberById.get(p.member_id);
             return `
             <div class="approval-item">
-              <div style="font-size:0.85rem">
-                <strong>#${mem?.serial_no} ${esc(mem?.name || 'Unknown')}</strong> —
-                <strong>${fmtINR(p.amount)}</strong> via <span class="badge badge-info">${esc(p.payment_mode)}</span>
-                · Collected by <strong>${esc(p.collected_by)}</strong> on ${esc(fmtDate(p.paid_date))}
-                ${p.receipt_ref ? `· Ref: ${esc(p.receipt_ref)}` : ''}
+              <div style="font-size:0.85rem;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+                <strong>#${mem?.serial_no} ${esc(mem?.name || 'Unknown')}</strong>
+                <span>— <strong>${fmtINR(p.amount)}</strong> via</span>
+                <span class="badge badge-info">${esc(p.payment_mode)}</span>
+                <span>by <strong>${esc(p.collected_by)}</strong> (${esc(fmtDate(p.paid_date))})</span>
+                ${p.receipt_ref ? `<span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
               </div>
               <div style="display:flex;gap:6px">
                 <button class="btn btn-success btn-sm" data-approve-payment="${p.id}">Approve</button>
@@ -1428,8 +1429,8 @@ function renderKulukalTab(container) {
 
     <div class="card">
       <h3 style="margin:0 0 10px;font-size:0.98rem">All Members — Share Eligibility &amp; Kulukal Wins Summary</h3>
-      <div class="table-wrap" style="box-shadow:none">
-        <table>
+      <div class="table-wrap resp-table-wrap" style="box-shadow:none">
+        <table class="resp-table">
           <thead>
             <tr>
               <th>#</th>
@@ -1456,14 +1457,14 @@ function renderKulukalTab(container) {
                     : `<span style="color:var(--text-muted)">None yet</span>`;
                 return `
                   <tr>
-                    <td class="mono" style="color:var(--text-muted)">${m.serial_no}</td>
-                    <td><strong>${esc(m.name)}</strong></td>
-                    <td class="num mono">${m.shares}</td>
-                    <td class="num mono">${mWins.length}</td>
-                    <td class="num mono">
+                    <td class="mono" data-label="Serial #" style="color:var(--text-muted)">${m.serial_no}</td>
+                    <td data-label="Member"><strong>${esc(m.name)}</strong></td>
+                    <td class="num mono" data-label="Total Shares">${m.shares}</td>
+                    <td class="num mono" data-label="Times Won">${mWins.length}</td>
+                    <td class="num mono" data-label="Remaining">
                       <span class="badge ${remaining > 0 ? 'badge-info' : 'badge-neutral'}">${remaining} left</span>
                     </td>
-                    <td>${monthsText}</td>
+                    <td data-label="Won In">${monthsText}</td>
                   </tr>
                 `;
               })
@@ -1679,14 +1680,14 @@ function renderMatrixTab(container) {
         <div>
           <h2 style="margin:0;font-size:1.05rem">Full ${settings.total_months}-Month Savings Register — ${esc(settings.church_name)}</h2>
           <p style="margin:4px 0 0;font-size:0.84rem;color:var(--text-muted)">
-            Run by ${esc(settings.organization_name)} · Tap any cell to record or view payments for that month.
+            Run by ${esc(settings.organization_name)} · Tap any cell to record or view payments. Swipe sideways inside table for Months 1–10.
           </p>
         </div>
         <button id="btnExportMatrixCsv" class="btn btn-secondary no-print">Export Full Matrix CSV</button>
       </div>
     </div>
 
-    <div class="table-wrap">
+    <div class="table-wrap matrix-wrap">
       <table class="matrix-table">
         <thead>
           <tr>
@@ -1828,8 +1829,8 @@ function renderReconciliationTab(container) {
     <div class="split-grid">
       <div class="card">
         <h3 style="margin:0 0 10px;font-size:0.96rem">Breakdown by Mode of Collection</h3>
-        <div class="table-wrap" style="box-shadow:none">
-          <table>
+        <div class="table-wrap resp-table-wrap" style="box-shadow:none">
+          <table class="resp-table">
             <thead>
               <tr>
                 <th>Mode</th>
@@ -1842,16 +1843,16 @@ function renderReconciliationTab(container) {
             <tbody>
               ${
                 modeMap.size === 0
-                  ? `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px">No transactions recorded yet.</td></tr>`
+                  ? `<tr><td colspan="5" class="resp-empty" style="text-align:center;color:var(--text-muted);padding:18px">No transactions recorded yet.</td></tr>`
                   : [...modeMap.entries()]
                       .map(
                         ([mode, info]) => `
                       <tr>
-                        <td><strong>${esc(mode)}</strong></td>
-                        <td class="num mono">${info.txns}</td>
-                        <td class="num mono" style="color:var(--success)">${fmtINR(info.inAmt)}</td>
-                        <td class="num mono" style="color:var(--danger)">${fmtINR(info.outAmt)}</td>
-                        <td class="num mono" style="font-weight:700">${fmtINR(info.inAmt - info.outAmt)}</td>
+                        <td data-label="Mode"><strong>${esc(mode)}</strong></td>
+                        <td class="num mono" data-label="Txns">${info.txns}</td>
+                        <td class="num mono" data-label="Collected (+)" style="color:var(--success)">${fmtINR(info.inAmt)}</td>
+                        <td class="num mono" data-label="Payouts (-)" style="color:var(--danger)">${fmtINR(info.outAmt)}</td>
+                        <td class="num mono" data-label="Net" style="font-weight:700">${fmtINR(info.inAmt - info.outAmt)}</td>
                       </tr>
                     `
                       )
@@ -1864,8 +1865,8 @@ function renderReconciliationTab(container) {
 
       <div class="card">
         <h3 style="margin:0 0 10px;font-size:0.96rem">Breakdown by Collector ("Collected By")</h3>
-        <div class="table-wrap" style="box-shadow:none">
-          <table>
+        <div class="table-wrap resp-table-wrap" style="box-shadow:none">
+          <table class="resp-table">
             <thead>
               <tr>
                 <th>Collector</th>
@@ -1879,17 +1880,17 @@ function renderReconciliationTab(container) {
             <tbody>
               ${
                 collectorMap.size === 0
-                  ? `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px">No collections recorded yet.</td></tr>`
+                  ? `<tr><td colspan="6" class="resp-empty" style="text-align:center;color:var(--text-muted);padding:18px">No collections recorded yet.</td></tr>`
                   : [...collectorMap.entries()]
                       .map(
                         ([name, info]) => `
                       <tr>
-                        <td><strong>${esc(name)}</strong> <span style="color:var(--text-muted);font-size:0.76rem">(${info.count})</span></td>
-                        <td class="num mono">${fmtINR(info.cashIn)}</td>
-                        <td class="num mono">${fmtINR(info.digitalIn)}</td>
-                        <td class="num mono" style="color:var(--success);font-weight:600">${fmtINR(info.collected)}</td>
-                        <td class="num mono" style="color:${info.pendingAmt > 0 ? 'var(--gold)' : 'var(--text-muted)'}">${fmtINR(info.pendingAmt)}</td>
-                        <td class="num mono" style="font-weight:700">${fmtINR(info.collected - info.paidOut)}</td>
+                        <td data-label="Collector"><strong>${esc(name)}</strong> <span style="color:var(--text-muted);font-size:0.76rem">(${info.count})</span></td>
+                        <td class="num mono" data-label="Cash">${fmtINR(info.cashIn)}</td>
+                        <td class="num mono" data-label="UPI / Bank">${fmtINR(info.digitalIn)}</td>
+                        <td class="num mono" data-label="Total In" style="color:var(--success);font-weight:600">${fmtINR(info.collected)}</td>
+                        <td class="num mono" data-label="Pending Verify" style="color:${info.pendingAmt > 0 ? 'var(--gold)' : 'var(--text-muted)'}">${fmtINR(info.pendingAmt)}</td>
+                        <td class="num mono" data-label="Net Held" style="font-weight:700">${fmtINR(info.collected - info.paidOut)}</td>
                       </tr>
                     `
                       )
@@ -1903,8 +1904,8 @@ function renderReconciliationTab(container) {
 
     <div class="card">
       <h3 style="margin:0 0 10px;font-size:0.96rem">Collection Transaction History (${filteredPayments.length} entries)</h3>
-      <div class="table-wrap" style="box-shadow:none">
-        <table>
+      <div class="table-wrap resp-table-wrap" style="box-shadow:none">
+        <table class="resp-table">
           <thead>
             <tr>
               <th>Date</th>
@@ -1920,7 +1921,7 @@ function renderReconciliationTab(container) {
           <tbody>
             ${
               filteredPayments.length === 0
-                ? `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:18px">No collection entries yet.</td></tr>`
+                ? `<tr><td colspan="8" class="resp-empty" style="text-align:center;color:var(--text-muted);padding:18px">No collection entries yet.</td></tr>`
                 : filteredPayments
                     .map((p) => {
                       const m = memberById.get(p.member_id);
@@ -1930,14 +1931,14 @@ function renderReconciliationTab(container) {
                           : `<span class="badge badge-partial">⏳ Pending</span>`;
                       return `
                         <tr>
-                          <td class="mono">${esc(fmtDate(p.paid_date))}</td>
-                          <td>M${p.month_number}</td>
-                          <td><strong>${esc(m?.name || 'Unknown')}</strong></td>
-                          <td class="num mono" style="font-weight:600">${fmtINR(p.amount)}</td>
-                          <td>${esc(p.collected_by)}</td>
-                          <td><span class="badge badge-info">${esc(p.payment_mode)}</span></td>
-                          <td>${vBadge}</td>
-                          <td style="color:var(--text-muted);font-size:0.82rem">${esc([p.receipt_ref, p.notes].filter(Boolean).join(' · ') || '—')}</td>
+                          <td class="mono" data-label="Date">${esc(fmtDate(p.paid_date))}</td>
+                          <td data-label="Month">M${p.month_number}</td>
+                          <td data-label="Member"><strong>${esc(m?.name || 'Unknown')}</strong></td>
+                          <td class="num mono" data-label="Amount" style="font-weight:600">${fmtINR(p.amount)}</td>
+                          <td data-label="Collected By">${esc(p.collected_by)}</td>
+                          <td data-label="Mode"><span class="badge badge-info">${esc(p.payment_mode)}</span></td>
+                          <td data-label="Verification">${vBadge}</td>
+                          <td data-label="Ref / Notes" style="color:var(--text-muted);font-size:0.82rem">${esc([p.receipt_ref, p.notes].filter(Boolean).join(' · ') || '—')}</td>
                         </tr>
                       `;
                     })
@@ -1950,8 +1951,8 @@ function renderReconciliationTab(container) {
 
     <div class="card">
       <h3 style="margin:0 0 10px;font-size:0.96rem">Activity &amp; Audit Log (Who Changed What)</h3>
-      <div class="table-wrap" style="box-shadow:none">
-        <table>
+      <div class="table-wrap resp-table-wrap" style="box-shadow:none">
+        <table class="resp-table">
           <thead>
             <tr>
               <th>Time (UTC)</th>
@@ -1964,16 +1965,16 @@ function renderReconciliationTab(container) {
           <tbody>
             ${
               (audit_logs || []).length === 0
-                ? `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px">No activity logged yet.</td></tr>`
+                ? `<tr><td colspan="5" class="resp-empty" style="text-align:center;color:var(--text-muted);padding:18px">No activity logged yet.</td></tr>`
                 : audit_logs
                     .map(
                       (a) => `
                     <tr>
-                      <td class="mono" style="font-size:0.78rem;color:var(--text-muted)">${esc(fmtDateTime(a.created_at))}</td>
-                      <td><strong>${esc(a.actor_name)}</strong></td>
-                      <td><span class="badge ${a.actor_role === 'admin' ? 'badge-info' : 'badge-neutral'}">${esc(a.actor_role)}</span></td>
-                      <td class="mono" style="font-size:0.78rem">${esc(a.action)}</td>
-                      <td style="font-size:0.83rem">${esc(a.details)}</td>
+                      <td class="mono" data-label="Time (UTC)" style="font-size:0.78rem;color:var(--text-muted)">${esc(fmtDateTime(a.created_at))}</td>
+                      <td data-label="User"><strong>${esc(a.actor_name)}</strong></td>
+                      <td data-label="Role"><span class="badge ${a.actor_role === 'admin' ? 'badge-info' : 'badge-neutral'}">${esc(a.actor_role)}</span></td>
+                      <td class="mono" data-label="Action" style="font-size:0.78rem">${esc(a.action)}</td>
+                      <td data-label="Details" style="font-size:0.83rem">${esc(a.details)}</td>
                     </tr>
                   `
                     )
@@ -2033,8 +2034,8 @@ function renderMembersTab(container) {
           ${admin ? `<button id="btnAddUser" class="btn btn-primary btn-sm">+ Add Collector Login</button>` : `<span class="badge badge-neutral">Admin Only</span>`}
         </div>
 
-        <div class="table-wrap" style="box-shadow:none">
-          <table>
+        <div class="table-wrap resp-table-wrap" style="box-shadow:none">
+          <table class="resp-table">
             <thead>
               <tr>
                 <th>Name</th>
@@ -2048,13 +2049,13 @@ function renderMembersTab(container) {
                 .map(
                   (usr) => `
                 <tr>
-                  <td><strong>${esc(usr.name)}</strong></td>
-                  <td><span class="badge ${usr.role === 'admin' ? 'badge-info' : 'badge-neutral'}">${usr.role === 'admin' ? 'Admin' : 'Collector'}</span></td>
-                  <td><span class="badge ${usr.active ? 'badge-paid' : 'badge-unpaid'}">${usr.active ? 'Active' : 'Disabled'}</span></td>
+                  <td data-label="Name"><strong>${esc(usr.name)}</strong></td>
+                  <td data-label="Role"><span class="badge ${usr.role === 'admin' ? 'badge-info' : 'badge-neutral'}">${usr.role === 'admin' ? 'Admin' : 'Collector'}</span></td>
+                  <td data-label="Status"><span class="badge ${usr.active ? 'badge-paid' : 'badge-unpaid'}">${usr.active ? 'Active' : 'Disabled'}</span></td>
                   ${
                     admin
-                      ? `<td>
-                          <div style="display:flex;gap:5px">
+                      ? `<td data-label="Action">
+                          <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
                             <button class="btn btn-secondary btn-sm" data-edit-user="${usr.id}">Edit / Reset PIN</button>
                             ${usr.id !== currentUser()?.id ? `<button class="btn btn-danger btn-sm" data-del-user="${usr.id}">&times;</button>` : ''}
                           </div>
@@ -2081,8 +2082,8 @@ function renderMembersTab(container) {
           ${admin ? `<button id="btnAddMember" class="btn btn-primary btn-sm">+ Add Member</button>` : ''}
         </div>
 
-        <div class="table-wrap" style="box-shadow:none;max-height:420px;overflow-y:auto">
-          <table>
+        <div class="table-wrap resp-table-wrap" style="box-shadow:none;max-height:420px;overflow-y:auto">
+          <table class="resp-table">
             <thead>
               <tr>
                 <th>#</th>
@@ -2097,14 +2098,14 @@ function renderMembersTab(container) {
                 .map(
                   (m) => `
                 <tr>
-                  <td class="mono">${m.serial_no}</td>
-                  <td><strong>${esc(m.name)}</strong>${m.phone ? `<div style="font-size:0.75rem;color:var(--text-muted)">${esc(m.phone)}</div>` : ''}</td>
-                  <td class="num mono">${m.shares}</td>
-                  <td class="num mono">${fmtINR(getMemberDue(m))}</td>
+                  <td class="mono" data-label="Serial #">${m.serial_no}</td>
+                  <td data-label="Member"><strong>${esc(m.name)}</strong>${m.phone ? `<div style="font-size:0.75rem;color:var(--text-muted)">${esc(m.phone)}</div>` : ''}</td>
+                  <td class="num mono" data-label="Shares">${m.shares}</td>
+                  <td class="num mono" data-label="Monthly Due">${fmtINR(getMemberDue(m))}</td>
                   ${
                     admin
-                      ? `<td>
-                          <div style="display:flex;gap:5px">
+                      ? `<td data-label="Action">
+                          <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
                             <button class="btn btn-secondary btn-sm" data-edit-member="${m.id}">Edit</button>
                             <button class="btn btn-danger btn-sm" data-del-member="${m.id}">&times;</button>
                           </div>
