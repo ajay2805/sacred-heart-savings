@@ -327,7 +327,110 @@ export async function handleApi(req, res, pathname, port = 3456) {
     }
   }
 
-  // Payments
+  // Read-Only Public Payment Submission (Pending Treasurer Verification)
+  if (method === 'POST' && pathname === '/api/public-payments') {
+    const settings = await getAllSettings();
+    if (!settings.allow_readonly_submit) {
+      return sendJson(res, 403, { error: 'Read-Only payment submission is currently disabled. Please sign in.' });
+    }
+
+    const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
+      .split(',')[0]
+      .trim();
+    const spamKey = `pub:${clientIp}`;
+    const spamRow = await db.get('SELECT attempts, locked_until FROM login_attempts WHERE key = ?', spamKey);
+    if (spamRow?.locked_until && new Date(spamRow.locked_until).getTime() > Date.now()) {
+      return sendJson(res, 429, { error: 'Too many submissions from this device. Please try again later or sign in.' });
+    }
+
+    const body = await readJsonBody(req);
+    const memberId = Number(body.member_id);
+    const monthNumber = Number(body.month_number);
+    const amount = Number(body.amount);
+    const collectedBy = String(body.collected_by || '').trim();
+    const submitterPhone = String(body.submitter_phone || '').trim();
+    const paymentMode = String(body.payment_mode || '').trim();
+    const paidDate = String(body.paid_date || new Date().toISOString().slice(0, 10)).trim();
+    const receiptRef = String(body.receipt_ref || '').trim();
+    const notes = String(body.notes || '').trim();
+
+    if (!memberId || !monthNumber || !Number.isFinite(amount) || amount <= 0) {
+      return sendJson(res, 400, { error: 'Valid member, month, and positive amount are required.' });
+    }
+    if (collectedBy.length < 2) {
+      return sendJson(res, 400, { error: 'Please enter your name (Collected / Paid By).' });
+    }
+    if (submitterPhone.replace(/\D/g, '').length < 6) {
+      return sendJson(res, 400, { error: 'Please enter a valid contact phone number.' });
+    }
+    if (!paymentMode) {
+      return sendJson(res, 400, { error: 'Please select a payment mode.' });
+    }
+
+    const member = await db.get('SELECT * FROM members WHERE id = ?', memberId);
+    if (!member) {
+      return sendJson(res, 404, { error: 'Member not found.' });
+    }
+
+    const monthlyDue = member.shares * settings.share_amount;
+    const existingRow = await db.get(
+      `SELECT COALESCE(SUM(amount), 0) as total
+       FROM payments
+       WHERE member_id = ? AND month_number = ? AND verification_status != 'Rejected'`,
+      memberId,
+      monthNumber
+    );
+    const existingTotal = Number(existingRow?.total || 0);
+    if (existingTotal + Math.round(amount) > monthlyDue) {
+      const remaining = Math.max(0, monthlyDue - existingTotal);
+      return sendJson(res, 400, {
+        error: `Duplicate/over-collection blocked: ${member.name}'s Month ${monthNumber} due is ₹${monthlyDue}, and ₹${existingTotal} is already recorded (Approved or Pending). Remaining due: ₹${remaining}.`,
+      });
+    }
+
+    const nextAttempts = (spamRow?.attempts || 0) + 1;
+    const lockedUntil = nextAttempts >= 30 ? new Date(Date.now() + 10 * 60 * 1000).toISOString() : '';
+    await db.run(
+      `INSERT INTO login_attempts (key, attempts, locked_until) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET attempts = excluded.attempts, locked_until = excluded.locked_until`,
+      spamKey,
+      nextAttempts >= 30 ? 0 : nextAttempts,
+      lockedUntil
+    );
+
+    const info = await db.run(
+      `INSERT INTO payments
+        (member_id, month_number, amount, collected_by, payment_mode, paid_date, receipt_ref, notes, entered_by, verification_status, verified_by, verified_at, submitter_phone)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', '', '', ?)`,
+      memberId,
+      monthNumber,
+      Math.round(amount),
+      collectedBy,
+      paymentMode,
+      paidDate,
+      receiptRef,
+      notes,
+      `${collectedBy} (Read-Only)`,
+      submitterPhone
+    );
+
+    await logAudit({
+      actorName: `${collectedBy} (Read-Only)`,
+      actorRole: 'public',
+      action: 'PAYMENT_SUBMITTED_READONLY',
+      targetType: 'payment',
+      targetId: info.lastInsertRowid,
+      details: `${member.name} (M${monthNumber}): ₹${Math.round(amount)} via ${paymentMode}, by ${collectedBy} (Ph: ${submitterPhone}) [Pending]`,
+    });
+
+    const user = await getSessionUser(getAuthToken(req));
+    return sendJson(res, 201, {
+      id: Number(info.lastInsertRowid),
+      state: { ...(await getFullState(port, user)), current_user: user },
+    });
+  }
+
+  // Payments (Authenticated Collector / Admin)
   if (method === 'POST' && pathname === '/api/payments') {
     const user = await requireUser(req, res);
     if (!user) return;

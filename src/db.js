@@ -200,9 +200,9 @@ export async function ensureDbReady() {
     initPromise = (async () => {
       backend = await createBackend();
 
-      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v2 is set
+      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v3 is set
       try {
-        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v2'");
+        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v3'");
         if (readyRow?.value === '1') {
           return;
         }
@@ -250,6 +250,7 @@ export async function ensureDbReady() {
           verified_by TEXT DEFAULT '',
           verified_at TEXT DEFAULT '',
           rejection_reason TEXT DEFAULT '',
+          submitter_phone TEXT DEFAULT '',
           created_at TEXT NOT NULL DEFAULT (datetime('now')),
           FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE,
           FOREIGN KEY (month_number) REFERENCES months(month_number) ON DELETE CASCADE
@@ -315,6 +316,7 @@ export async function ensureDbReady() {
         ['verified_by', "TEXT DEFAULT ''"],
         ['verified_at', "TEXT DEFAULT ''"],
         ['rejection_reason', "TEXT DEFAULT ''"],
+        ['submitter_phone', "TEXT DEFAULT ''"],
       ];
       for (const [col, def] of migrations) {
         if (!colNames.includes(col)) {
@@ -324,7 +326,7 @@ export async function ensureDbReady() {
 
       await seedIfNeeded(backend);
       await backend.run(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v2', '1')"
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v3', '1')"
       );
     })().catch((err) => {
       initPromise = null;
@@ -346,6 +348,7 @@ async function seedIfNeeded(b) {
     draws_per_month: '6',
     start_month: '2026-12',
     date_format: 'DD/MM/YYYY',
+    allow_readonly_submit: '1',
     collectors: JSON.stringify(['Treasurer', 'Shamin', 'Shyjan', 'Merlin Libin']),
     payment_modes: JSON.stringify(['Cash', 'GPay / UPI', 'PhonePe', 'Bank Transfer']),
   };
@@ -439,6 +442,7 @@ export async function getAllSettings() {
     draws_per_month: Number(obj.draws_per_month || 6),
     start_month: obj.start_month || '2026-12',
     date_format: obj.date_format || 'DD/MM/YYYY',
+    allow_readonly_submit: obj.allow_readonly_submit !== '0',
     collectors: safeJsonParse(obj.collectors, ['Treasurer']),
     payment_modes: safeJsonParse(obj.payment_modes, ['Cash', 'GPay / UPI', 'Bank Transfer']),
   };
@@ -576,7 +580,7 @@ function safeJsonParse(str, fallback) {
 }
 
 export async function getFullState(port = 3456, user = null) {
-  const [settings, rawMembers, months, payments, winners, users] = await Promise.all([
+  const [settings, rawMembers, months, rawPayments, winners, users] = await Promise.all([
     getAllSettings(),
     db.all('SELECT * FROM members ORDER BY serial_no ASC, id ASC'),
     db.all('SELECT * FROM months ORDER BY month_number ASC'),
@@ -587,6 +591,7 @@ export async function getFullState(port = 3456, user = null) {
 
   const isSignedIn = Boolean(user);
   const members = isSignedIn ? rawMembers : rawMembers.map((m) => ({ ...m, phone: '' }));
+  const payments = isSignedIn ? rawPayments : rawPayments.map((p) => ({ ...p, submitter_phone: '' }));
   const isAdmin = user?.role === 'admin';
   const audit_logs = isAdmin ? await db.all('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 250') : [];
   const lan_urls = isAdmin ? getLanUrls(port) : [];
@@ -640,8 +645,8 @@ export async function restoreBackup(payload) {
   for (const p of payload.payments || []) {
     stmts.push({
       sql: `INSERT INTO payments
-              (id, member_id, month_number, amount, collected_by, payment_mode, paid_date, receipt_ref, notes, entered_by, verification_status, verified_by, verified_at, rejection_reason)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              (id, member_id, month_number, amount, collected_by, payment_mode, paid_date, receipt_ref, notes, entered_by, verification_status, verified_by, verified_at, rejection_reason, submitter_phone)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         p.id,
         p.member_id,
@@ -657,6 +662,7 @@ export async function restoreBackup(payload) {
         p.verified_by || '',
         p.verified_at || '',
         p.rejection_reason || '',
+        p.submitter_phone || '',
       ],
     });
   }

@@ -669,6 +669,7 @@ function renderCollectionsTab(container) {
           · <span class="badge badge-info">${esc(p.payment_mode)}</span>
           · ${renderPaymentBadge(p)}
           · <span style="color:var(--text-muted)">${esc(fmtDate(p.paid_date))}</span>
+          ${p.submitter_phone ? `· <span style="color:var(--text-muted)">Ph: ${esc(p.submitter_phone)}</span>` : ''}
           ${p.receipt_ref ? `· <span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
           ${p.verification_status === 'Rejected' && p.rejection_reason ? `<div style="color:var(--danger);font-size:0.75rem">Reason: ${esc(p.rejection_reason)}</div>` : ''}
         </div>
@@ -713,6 +714,7 @@ function renderCollectionsTab(container) {
                 <span>— <strong>${fmtINR(p.amount)}</strong> via</span>
                 <span class="badge badge-info">${esc(p.payment_mode)}</span>
                 <span>by <strong>${esc(p.collected_by)}</strong> (${esc(fmtDate(p.paid_date))})</span>
+                ${p.submitter_phone ? `<span style="color:var(--text-muted)">Ph: ${esc(p.submitter_phone)}</span>` : ''}
                 ${p.receipt_ref ? `<span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
               </div>
               <div style="display:flex;gap:6px">
@@ -783,8 +785,14 @@ function renderCollectionsTab(container) {
 
     <div class="quick-bar no-print">
       <div>
-        <div class="quick-bar-title">Quick Collect Defaults ${u ? '' : '(Sign in with PIN to record)'}</div>
-        <div style="font-size:0.78rem;color:var(--text-muted)">Set mode &amp; date, then tap "${quickLabel}" on any member (asks confirmation before saving).</div>
+        <div class="quick-bar-title">Quick Collect Defaults ${u ? '' : settings.allow_readonly_submit ? '(Read-Only Submission Mode)' : '(Sign in with PIN to record)'}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted)">${
+          u
+            ? `Set mode &amp; date, then tap "${quickLabel}" on any member (asks confirmation before saving).`
+            : settings.allow_readonly_submit
+              ? `Tap "${quickLabel}" on any member to enter extra details (Name, Phone, Ref) — saved as Pending Verify for Treasurer.`
+              : 'Sign in with your PIN to record collections.'
+        }</div>
       </div>
       <div class="toolbar-group">
         ${collectorControlHtml}
@@ -1017,11 +1025,15 @@ function renderCollectionsTab(container) {
     renderCollectionsTab(container);
   });
 
-  // Quick Cash / Quick Pay with centered confirmation
+  // Quick Cash / Quick Pay with centered confirmation (or Read-Only extra details modal)
   container.querySelectorAll('[data-quick-pay]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const memberId = Number(btn.dataset.quickPay);
       const amount = Number(btn.dataset.amt);
+      if (!currentUser() && state.data.settings.allow_readonly_submit) {
+        openReadOnlySubmitModal(memberId, mNum, amount);
+        return;
+      }
       ensureSignedIn(async () => {
         const user = currentUser();
         const member = state.data.members.find((x) => x.id === memberId);
@@ -1078,10 +1090,14 @@ function renderCollectionsTab(container) {
     });
   });
 
-  // Detailed collect modal
+  // Detailed collect modal (or Read-Only extra details modal)
   container.querySelectorAll('[data-collect-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const memberId = Number(btn.dataset.collectModal);
+      if (!currentUser() && state.data.settings.allow_readonly_submit) {
+        openReadOnlySubmitModal(memberId, mNum, null);
+        return;
+      }
       ensureSignedIn(() => openCollectModal(memberId, mNum));
     });
   });
@@ -1184,6 +1200,130 @@ function renderCollectionsTab(container) {
 
   document.getElementById('btnExportMonthCsv').addEventListener('click', () => {
     exportMonthCSV(mNum);
+  });
+}
+
+function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
+  const { members, months, settings } = state.data;
+  const member = members.find((m) => m.id === memberId);
+  const monthObj = months.find((m) => m.month_number === monthNumber);
+  const due = getMemberDue(member);
+  const alreadyPaid = getMemberMonthPaid(memberId, monthNumber);
+  const remaining = Math.max(0, due - alreadyPaid);
+  const defaultAmt = fixedAmount || remaining || due;
+  const defaultMode = state.quickDefaults.payment_mode || settings.payment_modes[0] || 'Cash';
+  const defaultDate = state.quickDefaults.paid_date;
+
+  openModal(
+    `Quick Submit (Read-Only) — ${member.name}`,
+    `
+    <form id="roPaymentForm" class="form-grid">
+      <div style="background:#fffbeb;padding:10px 12px;border-radius:8px;border:1px solid #fcd34d;font-size:0.83rem;color:#92400e">
+        <strong>Pending Treasurer Approval:</strong> Please fill in your name and phone number below. This entry will be marked <strong>Pending Verify</strong> until the Treasurer approves it.
+      </div>
+
+      <div style="background:var(--surface-alt);padding:10px 12px;border-radius:8px;border:1px solid var(--border);font-size:0.85rem">
+        <strong>${esc(monthObj?.label || `Month ${monthNumber}`)}</strong> ·
+        Shares: <strong>${member.shares}</strong> (${fmtINR(due)} due) ·
+        Already Recorded: <strong>${fmtINR(alreadyPaid)}</strong>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>Amount (₹)</label>
+          <input id="roAmount" type="number" min="1" max="${remaining || due}" required class="input" value="${defaultAmt}" />
+        </div>
+        <div class="field">
+          <label>Payment Date</label>
+          <input id="roDate" type="date" required class="input" value="${esc(defaultDate)}" />
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>Your Name / Collected By *</label>
+          <input id="roCollector" type="text" required minlength="2" class="input" placeholder="Who collected or paid?" />
+        </div>
+        <div class="field">
+          <label>Your Phone Number *</label>
+          <input id="roPhone" type="tel" required minlength="6" class="input" placeholder="e.g. 9876543210" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Mode of Payment *</label>
+        <input id="roMode" type="text" required class="input" value="${esc(defaultMode)}" />
+        <div class="chip-row">
+          ${settings.payment_modes
+            .map(
+              (pm) =>
+                `<button type="button" class="chip ${pm === defaultMode ? 'selected' : ''}" data-ro-mode="${esc(pm)}">${esc(pm)}</button>`
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label>UPI / Receipt Ref (Optional)</label>
+          <input id="roRef" type="text" class="input" placeholder="GPay / UPI txn ID or receipt #" />
+        </div>
+        <div class="field">
+          <label>Notes / Handed To (Optional)</label>
+          <input id="roNotes" type="text" class="input" placeholder="e.g. Handed to Shamin after Mass" />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelRo">Cancel</button>
+        <button type="submit" class="btn btn-primary">Submit for Verification</button>
+      </div>
+    </form>
+    `
+  );
+
+  document.querySelectorAll('[data-ro-mode]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('roMode').value = chip.dataset.roMode;
+      document.querySelectorAll('[data-ro-mode]').forEach((c) => c.classList.remove('selected'));
+      chip.classList.add('selected');
+    });
+  });
+
+  document.getElementById('btnCancelRo').addEventListener('click', closeModal);
+
+  document.getElementById('roPaymentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const payload = {
+      member_id: memberId,
+      month_number: monthNumber,
+      amount: Number(document.getElementById('roAmount').value),
+      paid_date: document.getElementById('roDate').value,
+      collected_by: document.getElementById('roCollector').value.trim(),
+      submitter_phone: document.getElementById('roPhone').value.trim(),
+      payment_mode: document.getElementById('roMode').value.trim(),
+      receipt_ref: document.getElementById('roRef').value.trim(),
+      notes: document.getElementById('roNotes').value.trim(),
+    };
+
+    try {
+      const res = await api('/api/public-payments', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      state.data = res.state;
+      state.quickDefaults.payment_mode = payload.payment_mode;
+      state.quickDefaults.paid_date = payload.paid_date;
+      closeModal();
+      renderAll();
+      await showAlert(
+        'Submitted for Verification',
+        `Recorded ${fmtINR(payload.amount)} for ${member.name} (${payload.payment_mode} by ${payload.collected_by}). Marked Pending Verify until the Treasurer approves it.`,
+        'success'
+      );
+    } catch (err) {
+      await showAlert('Cannot Submit Payment', err.message, 'danger');
+    }
   });
 }
 
@@ -2195,6 +2335,13 @@ function renderMembersTab(container) {
             </select>
           </div>
           <div class="field">
+            <label>Read-Only Mode Quick Submit</label>
+            <select id="setAllowReadonlySubmit" class="select" ${admin ? '' : 'disabled'}>
+              <option value="1" ${settings.allow_readonly_submit !== false ? 'selected' : ''}>Enabled (Anyone can submit with Name &amp; Phone — Pending Admin Verify)</option>
+              <option value="0" ${settings.allow_readonly_submit === false ? 'selected' : ''}>Disabled (Only PIN-signed Collectors &amp; Admin can submit)</option>
+            </select>
+          </div>
+          <div class="field">
             <label>Quick-Pick Collectors (comma separated)</label>
             <input id="setCollectors" type="text" class="input" value="${esc(settings.collectors.join(', '))}" ${admin ? '' : 'disabled'} />
           </div>
@@ -2309,6 +2456,7 @@ function renderMembersTab(container) {
             payout_amount: Number(document.getElementById('setPayoutAmt').value),
             draws_per_month: Number(document.getElementById('setDrawsPerMonth').value),
             date_format: document.getElementById('setDateFormat').value,
+            allow_readonly_submit: document.getElementById('setAllowReadonlySubmit').value,
             collectors,
             payment_modes,
           }),
