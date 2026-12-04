@@ -200,9 +200,9 @@ export async function ensureDbReady() {
     initPromise = (async () => {
       backend = await createBackend();
 
-      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v5 is set
+      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v6 is set
       try {
-        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v5'");
+        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v6'");
         if (readyRow?.value === '1') {
           return;
         }
@@ -329,7 +329,10 @@ export async function ensureDbReady() {
         "UPDATE settings SET value = 'Monthly Draw Savings' WHERE key = 'fund_name' AND (value LIKE '%Kulukal%' OR value = 'Monthly  Savings')"
       );
       await backend.run(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v5', '1')"
+        "UPDATE settings SET value = 'இளைஞர் இயக்கம்' WHERE key = 'organization_name' AND (LOWER(value) LIKE '%ilinar%' OR LOWER(value) LIKE '%iliynar%')"
+      );
+      await backend.run(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v6', '1')"
       );
     })().catch((err) => {
       initPromise = null;
@@ -343,7 +346,7 @@ export async function ensureDbReady() {
 async function seedIfNeeded(b) {
   const defaultSettings = {
     church_name: 'Sacred Heart of Jesus Church',
-    organization_name: 'Ilinar Iyakam',
+    organization_name: 'இளைஞர் இயக்கம்',
     fund_name: 'Monthly Draw Savings',
     share_amount: '100',
     payout_amount: '950',
@@ -437,7 +440,7 @@ export async function getAllSettings() {
   }
   return {
     church_name: obj.church_name || 'Sacred Heart of Jesus Church',
-    organization_name: obj.organization_name || 'Ilinar Iyakam',
+    organization_name: obj.organization_name || 'இளைஞர் இயக்கம்',
     fund_name: obj.fund_name || 'Monthly Draw Savings',
     share_amount: Number(obj.share_amount || 100),
     payout_amount: Number(obj.payout_amount || 950),

@@ -1,7 +1,7 @@
 {
   "name": "sacred-heart-savings-tracker",
   "version": "1.0.0",
-  "description": "Sacred Heart of Jesus Church (Ilinar Iyakam) Monthly Draw Savings Tracker",
+  "description": "Sacred Heart of Jesus Church (இளைஞர் இயக்கம்) Monthly Draw Savings Tracker",
   "type": "module",
   "scripts": {
     "start": "node --no-warnings src/server.js"

@@ -1,5 +1,5 @@
 # Sacred Heart of Jesus Church — Monthly Draw Savings
-**Run by Ilinar Iyakam**
+**Run by இளைஞர் இயக்கம்**
 
 A mobile-responsive savings & Draw tracking web application that runs both **locally on Windows** (`data/savings.db`) and **in the cloud on Vercel + Turso** (100% free).
 

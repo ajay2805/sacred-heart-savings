@@ -69,7 +69,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   const lan = getLanUrls(PORT);
-  console.log(`Sacred Heart of Jesus Church (Ilinar Iyakam) Savings Tracker running:`);
+  console.log(`Sacred Heart of Jesus Church (இளைஞர் இயக்கம்) Savings Tracker running:`);
   console.log(`  Local: http://localhost:${PORT}`);
   for (const url of lan) {
     console.log(`  Wi-Fi / LAN (for phones): ${url}`);
