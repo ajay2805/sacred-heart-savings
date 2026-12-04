@@ -30,6 +30,9 @@
               <button id="btnAuthAction" class="btn btn-topbar btn-sm">Sign In</button>
               <button id="btnChangePin" class="btn btn-topbar btn-sm hidden">PIN</button>
             </div>
+            <button id="btnAdminReports" class="btn btn-topbar btn-sm hidden" title="Month-wise &amp; Overall Export / Print Reports">
+              Export / Print
+            </button>
             <button id="btnBackupJson" class="btn btn-topbar btn-sm" title="Download full JSON backup">
               Backup
             </button>
@@ -88,6 +91,9 @@
       <div class="dialog-actions" id="dialogActions"></div>
     </div>
   </div>
+
+  <!-- Dedicated Printable Report Area (Admin Month-wise / Overall) -->
+  <div id="printReportArea" class="print-report-only"></div>
 
   <script type="module" src="/app.js"></script>
 </body>

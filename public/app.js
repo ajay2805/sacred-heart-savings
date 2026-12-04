@@ -398,6 +398,7 @@ function renderHeader() {
   const authBtn = document.getElementById('btnAuthAction');
   const pinBtn = document.getElementById('btnChangePin');
   const backupBtn = document.getElementById('btnBackupJson');
+  const reportsBtn = document.getElementById('btnAdminReports');
   if (u) {
     labelEl.textContent = `${u.name} (${admin ? 'Admin' : 'Collector'})`;
     authBtn.textContent = 'Switch / Out';
@@ -408,6 +409,7 @@ function renderHeader() {
     pinBtn.classList.add('hidden');
   }
   backupBtn.classList.toggle('hidden', !admin);
+  reportsBtn.classList.toggle('hidden', !admin);
 
   document.querySelectorAll('.tab').forEach((btn) => {
     const adminOnly = btn.dataset.tab === 'reconciliation' || btn.dataset.tab === 'members';
@@ -1992,6 +1994,7 @@ function renderReconciliationTab(container) {
               )
               .join('')}
           </select>
+          <button id="btnOpenAdminReports" class="btn btn-primary">Export / Print Full Report</button>
           <button id="btnExportLedgerCsv" class="btn btn-secondary">Export Audit CSV</button>
         </div>
       </div>
@@ -2162,6 +2165,7 @@ function renderReconciliationTab(container) {
     renderReconciliationTab(container);
   });
 
+  document.getElementById('btnOpenAdminReports')?.addEventListener('click', openAdminReportModal);
   document.getElementById('btnExportLedgerCsv').addEventListener('click', exportAuditCSV);
 }
 
@@ -2767,6 +2771,585 @@ function exportAuditCSV() {
   downloadCSV('savings-collection-audit.csv', rows);
 }
 
+function buildReportDataset(scopeType, monthNumber) {
+  const { settings, members, months, payments, winners } = state.data;
+  const isMonth = scopeType === 'month';
+  const mNum = Number(monthNumber || state.selectedMonth || 1);
+  const monthObj = months.find((m) => m.month_number === mNum);
+  const memberById = new Map(members.map((m) => [m.id, m]));
+  const monthById = new Map(months.map((m) => [m.month_number, m]));
+  const winsMap = getMemberWinsMap();
+
+  const validPayments = payments.filter(
+    (p) => p.verification_status !== 'Rejected' && (!isMonth || p.month_number === mNum)
+  );
+  const scopeWinners = winners.filter((w) => !isMonth || w.month_number === mNum);
+
+  const totalShares = members.reduce((s, m) => s + m.shares, 0);
+  const expected = isMonth
+    ? totalShares * settings.share_amount
+    : totalShares * settings.share_amount * settings.total_months;
+  const collected = validPayments.reduce((s, p) => s + p.amount, 0);
+  const approvedAmt = validPayments
+    .filter((p) => p.verification_status === 'Approved')
+    .reduce((s, p) => s + p.amount, 0);
+  const pendingVerifyAmt = validPayments
+    .filter((p) => p.verification_status === 'Pending')
+    .reduce((s, p) => s + p.amount, 0);
+  const balance = Math.max(0, expected - collected);
+
+  const payoutPaid = scopeWinners
+    .filter((w) => w.payout_status === 'Paid')
+    .reduce((s, w) => s + w.payout_amount, 0);
+  const payoutPending = scopeWinners
+    .filter((w) => w.payout_status !== 'Paid')
+    .reduce((s, w) => s + w.payout_amount, 0);
+  const netFundBalance = collected - payoutPaid;
+
+  const memberRows = members.map((m) => {
+    const monthlyDue = getMemberDue(m);
+    if (isMonth) {
+      const pays = getMemberMonthPayments(m.id, mNum, false);
+      const paid = pays.reduce((s, p) => s + p.amount, 0);
+      const bal = Math.max(0, monthlyDue - paid);
+      const status = paid >= monthlyDue ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid';
+      return {
+        serial_no: m.serial_no,
+        name: m.name,
+        phone: m.phone || '',
+        shares: m.shares,
+        due: monthlyDue,
+        paid,
+        balance: bal,
+        status,
+        collected_by: [...new Set(pays.map((p) => p.collected_by))].join(' / '),
+        submitted_by: [...new Set(pays.map((p) => p.entered_by).filter(Boolean))].join(' / '),
+        modes: [...new Set(pays.map((p) => p.payment_mode))].join(' / '),
+        verification: [...new Set(pays.map((p) => p.verification_status))].join(' / '),
+        dates: pays.map((p) => fmtDate(p.paid_date)).join(' / '),
+        notes: pays.map((p) => p.notes).filter(Boolean).join(' | '),
+      };
+    }
+
+    const perMonth = months.map((mo) => getMemberMonthPaid(m.id, mo.month_number));
+    const totalPaid = perMonth.reduce((s, v) => s + v, 0);
+    const totalExpected = monthlyDue * settings.total_months;
+    const bal = Math.max(0, totalExpected - totalPaid);
+    const mWins = winsMap.get(m.id) || [];
+    const totalWonAmt = mWins.reduce((s, w) => s + w.payout_amount, 0);
+    return {
+      serial_no: m.serial_no,
+      name: m.name,
+      phone: m.phone || '',
+      shares: m.shares,
+      perMonth,
+      due: totalExpected,
+      paid: totalPaid,
+      balance: bal,
+      winsCount: mWins.length,
+      winsMonths: mWins.map((w) => `M${w.month_number}(#${w.draw_number})`).join(', ') || 'None',
+      totalWonAmt,
+    };
+  });
+
+  const paymentTxns = validPayments.map((p) => {
+    const m = memberById.get(p.member_id);
+    return {
+      id: p.id,
+      date: fmtDate(p.paid_date),
+      month: `M${p.month_number}`,
+      serial_no: m?.serial_no || '',
+      member_name: m?.name || 'Unknown',
+      amount: p.amount,
+      collected_by: p.collected_by,
+      submitted_by: p.entered_by || p.collected_by,
+      mode: p.payment_mode,
+      verification: p.verification_status,
+      verified_by: p.verified_by || '',
+      notes: p.notes || '',
+    };
+  });
+
+  const winnerRows = scopeWinners.map((w) => {
+    const m = memberById.get(w.member_id);
+    const mo = monthById.get(w.month_number);
+    return {
+      month: `M${w.month_number} (${mo?.month_ym || ''})`,
+      draw_date: mo?.kulukal_date ? fmtDate(mo.kulukal_date) : '',
+      draw_number: w.draw_number,
+      serial_no: m?.serial_no || '',
+      member_name: m?.name || 'Unknown',
+      phone: m?.phone || '',
+      shares: m?.shares || 0,
+      payout_amount: w.payout_amount,
+      payout_status: w.payout_status,
+      paid_by: w.paid_by || '',
+      payout_mode: w.payout_mode || '',
+      payout_date: w.payout_date ? fmtDate(w.payout_date) : '',
+      notes: w.notes || '',
+    };
+  });
+
+  const modeMap = new Map();
+  for (const p of validPayments) {
+    if (!modeMap.has(p.payment_mode)) modeMap.set(p.payment_mode, { txns: 0, inAmt: 0, outAmt: 0 });
+    const e = modeMap.get(p.payment_mode);
+    e.txns += 1;
+    e.inAmt += p.amount;
+  }
+  for (const w of scopeWinners.filter((x) => x.payout_status === 'Paid')) {
+    const mode = w.payout_mode || 'Cash';
+    if (!modeMap.has(mode)) modeMap.set(mode, { txns: 0, inAmt: 0, outAmt: 0 });
+    modeMap.get(mode).outAmt += w.payout_amount;
+  }
+  const modeRows = [...modeMap.entries()].map(([mode, info]) => ({
+    mode,
+    txns: info.txns,
+    inAmt: info.inAmt,
+    outAmt: info.outAmt,
+    net: info.inAmt - info.outAmt,
+  }));
+
+  const collectorMap = new Map();
+  for (const p of validPayments) {
+    const key = p.collected_by || 'Unknown';
+    if (!collectorMap.has(key)) {
+      collectorMap.set(key, { count: 0, cashIn: 0, digitalIn: 0, collected: 0, pendingAmt: 0, paidOut: 0 });
+    }
+    const c = collectorMap.get(key);
+    c.count += 1;
+    c.collected += p.amount;
+    if (p.verification_status === 'Pending') c.pendingAmt += p.amount;
+    if (p.payment_mode.toLowerCase().includes('cash')) c.cashIn += p.amount;
+    else c.digitalIn += p.amount;
+  }
+  for (const w of scopeWinners.filter((x) => x.payout_status === 'Paid')) {
+    const key = w.paid_by || 'Unspecified';
+    if (!collectorMap.has(key)) {
+      collectorMap.set(key, { count: 0, cashIn: 0, digitalIn: 0, collected: 0, pendingAmt: 0, paidOut: 0 });
+    }
+    collectorMap.get(key).paidOut += w.payout_amount;
+  }
+  const collectorRows = [...collectorMap.entries()].map(([name, info]) => ({
+    name,
+    ...info,
+    netHeld: info.collected - info.paidOut,
+  }));
+
+  return {
+    isMonth,
+    mNum,
+    scopeLabel: isMonth ? monthObj?.label || `Month ${mNum}` : `Overall Report (Months 1–${settings.total_months})`,
+    drawDateLabel: isMonth && monthObj?.kulukal_date ? fmtDate(monthObj.kulukal_date) : '',
+    generatedAt: fmtDate(todayISO()),
+    summary: {
+      expected,
+      collected,
+      approvedAmt,
+      pendingVerifyAmt,
+      balance,
+      payoutPaid,
+      payoutPending,
+      netFundBalance,
+      drawWinnersCount: scopeWinners.length,
+      drawSlotsTotal: isMonth ? settings.draws_per_month : settings.total_months * settings.draws_per_month,
+    },
+    memberRows,
+    paymentTxns,
+    winnerRows,
+    modeRows,
+    collectorRows,
+    months,
+    settings,
+  };
+}
+
+function exportCompleteReportCSV(scopeType, monthNumber) {
+  const ds = buildReportDataset(scopeType, monthNumber);
+  const { settings, summary, months } = ds;
+  const rows = [
+    [settings.church_name, `Run by ${settings.organization_name}`, settings.fund_name],
+    ['Report Scope', ds.scopeLabel, 'Generated On', ds.generatedAt],
+    [],
+    ['=== SUMMARY TOTALS ==='],
+    ['Expected Amount (₹)', summary.expected],
+    ['Total Collected (₹)', summary.collected],
+    ['Verified / Approved (₹)', summary.approvedAmt],
+    ['Pending Verification (₹)', summary.pendingVerifyAmt],
+    ['Pending Balance Due (₹)', summary.balance],
+    ['Draw Payouts Paid (₹)', summary.payoutPaid],
+    ['Draw Payouts Pending (₹)', summary.payoutPending],
+    ['Net Fund Cash Balance (₹)', summary.netFundBalance],
+    ['Draw Winners Recorded', `${summary.drawWinnersCount} / ${summary.drawSlotsTotal}`],
+    [],
+  ];
+
+  if (ds.isMonth) {
+    rows.push(['=== SECTION 1: MEMBER COLLECTION SUMMARY ===']);
+    rows.push(['Serial #', 'Member Name', 'Phone', 'Shares', 'Monthly Due (₹)', 'Paid (₹)', 'Balance (₹)', 'Status', 'Collected By', 'Submitted By', 'Mode(s)', 'Verification', 'Dates', 'Notes']);
+    for (const r of ds.memberRows) {
+      rows.push([r.serial_no, r.name, r.phone, r.shares, r.due, r.paid, r.balance, r.status, r.collected_by, r.submitted_by, r.modes, r.verification, r.dates, r.notes]);
+    }
+  } else {
+    rows.push(['=== SECTION 1: OVERALL 10-MONTH MEMBER REGISTER ===']);
+    rows.push(['Serial #', 'Member Name', 'Phone', 'Shares', ...months.map((m) => `M${m.month_number} (${m.month_ym})`), 'Total Due (₹)', 'Total Paid (₹)', 'Total Balance (₹)', 'Draw Wins', 'Won In Months', 'Total Prize Won (₹)']);
+    for (const r of ds.memberRows) {
+      rows.push([r.serial_no, r.name, r.phone, r.shares, ...r.perMonth, r.due, r.paid, r.balance, `${r.winsCount}/${r.shares}`, r.winsMonths, r.totalWonAmt]);
+    }
+  }
+
+  rows.push([]);
+  rows.push(['=== SECTION 2: DETAILED PAYMENT TRANSACTIONS ===']);
+  rows.push(['Payment ID', 'Date', 'Month', 'Serial #', 'Member Name', 'Amount (₹)', 'Collected By', 'Submitted By', 'Mode', 'Verification', 'Verified By', 'Notes']);
+  for (const t of ds.paymentTxns) {
+    rows.push([t.id, t.date, t.month, t.serial_no, t.member_name, t.amount, t.collected_by, t.submitted_by, t.mode, t.verification, t.verified_by, t.notes]);
+  }
+
+  rows.push([]);
+  rows.push(['=== SECTION 3: DRAW WINNERS & PAYOUT DETAILS ===']);
+  rows.push(['Month', '1st Sunday Draw Date', 'Draw #', 'Serial #', 'Winner Name', 'Phone', 'Shares', 'Payout Amount (₹)', 'Payout Status', 'Paid By', 'Payout Mode', 'Payout Date', 'Notes']);
+  for (const w of ds.winnerRows) {
+    rows.push([w.month, w.draw_date, w.draw_number, w.serial_no, w.member_name, w.phone, w.shares, w.payout_amount, w.payout_status, w.paid_by, w.payout_mode, w.payout_date, w.notes]);
+  }
+
+  rows.push([]);
+  rows.push(['=== SECTION 4A: BREAKDOWN BY PAYMENT MODE ===']);
+  rows.push(['Mode', 'Transactions', 'Collected (+ ₹)', 'Payouts (- ₹)', 'Net Balance (₹)']);
+  for (const m of ds.modeRows) {
+    rows.push([m.mode, m.txns, m.inAmt, m.outAmt, m.net]);
+  }
+
+  rows.push([]);
+  rows.push(['=== SECTION 4B: BREAKDOWN BY COLLECTOR ===']);
+  rows.push(['Collector', 'Transactions', 'Cash In (₹)', 'UPI/Bank In (₹)', 'Total Collected (₹)', 'Pending Verify (₹)', 'Payouts Disbursed (₹)', 'Net Held (₹)']);
+  for (const c of ds.collectorRows) {
+    rows.push([c.name, c.count, c.cashIn, c.digitalIn, c.collected, c.pendingAmt, c.paidOut, c.netHeld]);
+  }
+
+  const fname = ds.isMonth
+    ? `sacred-heart-month-${ds.mNum}-complete-report.csv`
+    : `sacred-heart-overall-complete-report.csv`;
+  downloadCSV(fname, rows);
+}
+
+function printCompleteReport(scopeType, monthNumber) {
+  const ds = buildReportDataset(scopeType, monthNumber);
+  const { settings, summary, months } = ds;
+  const printArea = document.getElementById('printReportArea');
+
+  const memberSectionHtml = ds.isMonth
+    ? `
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Member</th><th>Phone</th><th class="num">Shares</th>
+            <th class="num">Due</th><th class="num">Paid</th><th class="num">Bal</th>
+            <th>Status</th><th>Collected By</th><th>Mode</th><th>Dates / Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${ds.memberRows
+            .map(
+              (r) => `
+            <tr>
+              <td>${r.serial_no}</td>
+              <td><strong>${esc(r.name)}</strong></td>
+              <td>${esc(r.phone || '—')}</td>
+              <td class="num">${r.shares}</td>
+              <td class="num">${fmtINR(r.due)}</td>
+              <td class="num">${fmtINR(r.paid)}</td>
+              <td class="num">${fmtINR(r.balance)}</td>
+              <td>${esc(r.status)}</td>
+              <td>${esc(r.collected_by || '—')}</td>
+              <td>${esc(r.modes || '—')}</td>
+              <td>${esc([r.dates, r.notes].filter(Boolean).join(' · ') || '—')}</td>
+            </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`
+    : `
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Member</th><th class="num">Sh</th>
+            ${months.map((m) => `<th class="num">M${m.month_number}</th>`).join('')}
+            <th class="num">Paid</th><th class="num">Bal</th><th>Wins</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${ds.memberRows
+            .map(
+              (r) => `
+            <tr>
+              <td>${r.serial_no}</td>
+              <td><strong>${esc(r.name)}</strong></td>
+              <td class="num">${r.shares}</td>
+              ${r.perMonth.map((amt) => `<td class="num">${amt > 0 ? amt : '—'}</td>`).join('')}
+              <td class="num"><strong>${fmtINR(r.paid)}</strong></td>
+              <td class="num">${fmtINR(r.balance)}</td>
+              <td>${r.winsCount}/${r.shares}${r.winsCount > 0 ? ` (${esc(r.winsMonths)})` : ''}</td>
+            </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`;
+
+  printArea.innerHTML = `
+    <div class="report-head">
+      <div class="report-brand">
+        <img src="/assets/sacred-heart-logo.jpg" alt="Sacred Heart Logo" />
+        <div>
+          <div style="font-size:16px;font-weight:800;color:#991b1b">${esc(settings.church_name)}</div>
+          <div style="font-size:11.5px;font-weight:700">Run by ${esc(settings.organization_name)} · ${esc(settings.fund_name)}</div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:13px;font-weight:700;color:#991b1b">${esc(ds.scopeLabel)}</div>
+        <div style="font-size:10.5px;color:#555">${ds.drawDateLabel ? `Draw Date: ${esc(ds.drawDateLabel)} · ` : ''}Printed: ${esc(ds.generatedAt)}</div>
+      </div>
+    </div>
+
+    <div class="report-kpis">
+      <div class="report-kpi">
+        <div style="font-size:9px;color:#666;text-transform:uppercase;font-weight:700">Collected / Expected</div>
+        <div style="font-size:13px;font-weight:800">${fmtINR(summary.collected)} / ${fmtINR(summary.expected)}</div>
+        <div style="font-size:9.5px;color:#555">Balance Due: ${fmtINR(summary.balance)}</div>
+      </div>
+      <div class="report-kpi">
+        <div style="font-size:9px;color:#666;text-transform:uppercase;font-weight:700">Verification Status</div>
+        <div style="font-size:13px;font-weight:800">${fmtINR(summary.approvedAmt)} Verified</div>
+        <div style="font-size:9.5px;color:#555">Pending Verify: ${fmtINR(summary.pendingVerifyAmt)}</div>
+      </div>
+      <div class="report-kpi">
+        <div style="font-size:9px;color:#666;text-transform:uppercase;font-weight:700">Draw Winners &amp; Payouts</div>
+        <div style="font-size:13px;font-weight:800">${summary.drawWinnersCount} / ${summary.drawSlotsTotal} Draws</div>
+        <div style="font-size:9.5px;color:#555">Paid: ${fmtINR(summary.payoutPaid)} · Pending: ${fmtINR(summary.payoutPending)}</div>
+      </div>
+      <div class="report-kpi">
+        <div style="font-size:9px;color:#666;text-transform:uppercase;font-weight:700">Net Fund Balance</div>
+        <div style="font-size:13px;font-weight:800;color:#991b1b">${fmtINR(summary.netFundBalance)}</div>
+        <div style="font-size:9.5px;color:#555">Collected minus Payouts Paid</div>
+      </div>
+    </div>
+
+    <div class="report-section">
+      <h3>1. Member Collection Summary</h3>
+      ${memberSectionHtml}
+    </div>
+
+    <div class="report-section">
+      <h3>2. Draw Winners &amp; Payout Details (${ds.winnerRows.length})</h3>
+      ${
+        ds.winnerRows.length === 0
+          ? `<p style="color:#666">No draw winners recorded for this scope yet.</p>`
+          : `<table class="report-table">
+              <thead>
+                <tr>
+                  <th>Month</th><th>Draw #</th><th>Winner</th><th>Phone</th><th class="num">Shares</th>
+                  <th class="num">Payout</th><th>Status</th><th>Paid By</th><th>Mode</th><th>Payout Date</th><th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ds.winnerRows
+                  .map(
+                    (w) => `
+                  <tr>
+                    <td>${esc(w.month)}</td>
+                    <td>#${w.draw_number}</td>
+                    <td><strong>#${w.serial_no} ${esc(w.member_name)}</strong></td>
+                    <td>${esc(w.phone || '—')}</td>
+                    <td class="num">${w.shares}</td>
+                    <td class="num">${fmtINR(w.payout_amount)}</td>
+                    <td>${esc(w.payout_status)}</td>
+                    <td>${esc(w.paid_by || '—')}</td>
+                    <td>${esc(w.payout_mode || '—')}</td>
+                    <td>${esc(w.payout_date || '—')}</td>
+                    <td>${esc(w.notes || '—')}</td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>`
+      }
+    </div>
+
+    <div class="report-section">
+      <h3>3. Payment Transactions Log (${ds.paymentTxns.length})</h3>
+      ${
+        ds.paymentTxns.length === 0
+          ? `<p style="color:#666">No payment transactions recorded for this scope yet.</p>`
+          : `<table class="report-table">
+              <thead>
+                <tr>
+                  <th>Date</th><th>Mo</th><th>Member</th><th class="num">Amount</th>
+                  <th>Collected By</th><th>Submitted By</th><th>Mode</th><th>Verify</th><th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ds.paymentTxns
+                  .map(
+                    (t) => `
+                  <tr>
+                    <td>${esc(t.date)}</td>
+                    <td>${esc(t.month)}</td>
+                    <td>#${t.serial_no} ${esc(t.member_name)}</td>
+                    <td class="num">${fmtINR(t.amount)}</td>
+                    <td>${esc(t.collected_by)}</td>
+                    <td>${esc(t.submitted_by)}</td>
+                    <td>${esc(t.mode)}</td>
+                    <td>${esc(t.verification)}</td>
+                    <td>${esc(t.notes || '—')}</td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>`
+      }
+    </div>
+
+    <div class="report-section">
+      <h3>4. Mode &amp; Collector Reconciliation</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <table class="report-table">
+          <thead><tr><th>Mode</th><th class="num">Txns</th><th class="num">In (+)</th><th class="num">Out (-)</th><th class="num">Net</th></tr></thead>
+          <tbody>
+            ${ds.modeRows
+              .map(
+                (m) => `
+              <tr>
+                <td><strong>${esc(m.mode)}</strong></td>
+                <td class="num">${m.txns}</td>
+                <td class="num">${fmtINR(m.inAmt)}</td>
+                <td class="num">${fmtINR(m.outAmt)}</td>
+                <td class="num"><strong>${fmtINR(m.net)}</strong></td>
+              </tr>`
+              )
+              .join('') || '<tr><td colspan="5">No data</td></tr>'}
+          </tbody>
+        </table>
+        <table class="report-table">
+          <thead><tr><th>Collector</th><th class="num">Cash</th><th class="num">UPI/Bank</th><th class="num">Total In</th><th class="num">Paid Out</th><th class="num">Net Held</th></tr></thead>
+          <tbody>
+            ${ds.collectorRows
+              .map(
+                (c) => `
+              <tr>
+                <td><strong>${esc(c.name)}</strong> (${c.count})</td>
+                <td class="num">${fmtINR(c.cashIn)}</td>
+                <td class="num">${fmtINR(c.digitalIn)}</td>
+                <td class="num">${fmtINR(c.collected)}</td>
+                <td class="num">${fmtINR(c.paidOut)}</td>
+                <td class="num"><strong>${fmtINR(c.netHeld)}</strong></td>
+              </tr>`
+              )
+              .join('') || '<tr><td colspan="6">No data</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  closeModal();
+  document.body.classList.add('printing-custom-report');
+  const cleanupPrint = () => {
+    document.body.classList.remove('printing-custom-report');
+    window.removeEventListener('afterprint', cleanupPrint);
+  };
+  window.addEventListener('afterprint', cleanupPrint);
+  setTimeout(() => {
+    window.print();
+    setTimeout(cleanupPrint, 1500);
+  }, 60);
+}
+
+function openAdminReportModal() {
+  if (!isAdmin()) return;
+  const { months } = state.data;
+  let scopeType = 'month';
+  let selectedM = state.selectedMonth || 1;
+
+  openModal(
+    'Admin Export & Print Reports',
+    `
+    <div class="form-grid">
+      <div class="field">
+        <label>Select Report Scope</label>
+        <div class="chip-row">
+          <button type="button" class="chip selected" id="repScopeMonth">Month-wise Report</button>
+          <button type="button" class="chip" id="repScopeOverall">Overall Report (All 10 Months)</button>
+        </div>
+      </div>
+
+      <div class="field" id="repMonthPickerWrap">
+        <label>Choose Month</label>
+        <select id="repMonthSelect" class="select">
+          ${months
+            .map(
+              (m) =>
+                `<option value="${m.month_number}" ${m.month_number === selectedM ? 'selected' : ''}>${esc(m.label)}</option>`
+            )
+            .join('')}
+        </select>
+      </div>
+
+      <div id="repSummaryPreview" style="background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:0.84rem"></div>
+
+      <div style="font-size:0.8rem;color:var(--text-muted)">
+        Includes all details: Member Collection Ledger, Individual Payment Logs (Collected By, Submitted By, Mode, Verification, Notes), Draw Winners &amp; Payouts, and Collector/Mode Totals.
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnCancelRep">Cancel</button>
+        <button type="button" class="btn btn-secondary" id="btnRepDownloadCsv">Download Complete CSV</button>
+        <button type="button" class="btn btn-primary" id="btnRepPrintPdf">Print / Save PDF</button>
+      </div>
+    </div>
+    `
+  );
+
+  const updatePreview = () => {
+    const ds = buildReportDataset(scopeType, selectedM);
+    const { summary } = ds;
+    document.getElementById('repMonthPickerWrap').classList.toggle('hidden', scopeType !== 'month');
+    document.getElementById('repSummaryPreview').innerHTML = `
+      <div><strong>${esc(ds.scopeLabel)}</strong></div>
+      <div>Collected: <strong>${fmtINR(summary.collected)}</strong> / ${fmtINR(summary.expected)} (Balance: ${fmtINR(summary.balance)})</div>
+      <div>Transactions: <strong>${ds.paymentTxns.length}</strong> · Draw Winners: <strong>${ds.winnerRows.length}/${summary.drawSlotsTotal}</strong> (Payouts Paid: ${fmtINR(summary.payoutPaid)})</div>
+      <div>Net Fund Balance: <strong style="color:var(--primary)">${fmtINR(summary.netFundBalance)}</strong></div>
+    `;
+  };
+
+  updatePreview();
+
+  document.getElementById('repScopeMonth').addEventListener('click', () => {
+    scopeType = 'month';
+    document.getElementById('repScopeMonth').classList.add('selected');
+    document.getElementById('repScopeOverall').classList.remove('selected');
+    updatePreview();
+  });
+
+  document.getElementById('repScopeOverall').addEventListener('click', () => {
+    scopeType = 'overall';
+    document.getElementById('repScopeOverall').classList.add('selected');
+    document.getElementById('repScopeMonth').classList.remove('selected');
+    updatePreview();
+  });
+
+  document.getElementById('repMonthSelect').addEventListener('change', (e) => {
+    selectedM = Number(e.target.value);
+    updatePreview();
+  });
+
+  document.getElementById('btnCancelRep').addEventListener('click', closeModal);
+  document.getElementById('btnRepDownloadCsv').addEventListener('click', () => {
+    exportCompleteReportCSV(scopeType, selectedM);
+  });
+  document.getElementById('btnRepPrintPdf').addEventListener('click', () => {
+    printCompleteReport(scopeType, selectedM);
+  });
+}
+
 async function downloadBackup() {
   try {
     const res = await fetch('/api/backup', {
@@ -2832,6 +3415,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
   });
 });
 
+document.getElementById('btnAdminReports').addEventListener('click', openAdminReportModal);
 document.getElementById('btnBackupJson').addEventListener('click', downloadBackup);
 document.getElementById('btnPrint').addEventListener('click', () => window.print());
 
