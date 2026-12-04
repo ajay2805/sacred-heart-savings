@@ -360,6 +360,9 @@ export async function handleApi(req, res, pathname, port = 3456) {
     if (collectedBy.length < 2) {
       return sendJson(res, 400, { error: 'Please enter your name (Collected / Paid By).' });
     }
+    if (notes.length < 2) {
+      return sendJson(res, 400, { error: 'Please enter notes / details (e.g. handed to whom).' });
+    }
     if (!paymentMode) {
       return sendJson(res, 400, { error: 'Please select a payment mode.' });
     }
@@ -378,10 +381,15 @@ export async function handleApi(req, res, pathname, port = 3456) {
       monthNumber
     );
     const existingTotal = Number(existingRow?.total || 0);
-    if (existingTotal + Math.round(amount) > monthlyDue) {
-      const remaining = Math.max(0, monthlyDue - existingTotal);
+    const remaining = Math.max(0, monthlyDue - existingTotal);
+    if (remaining <= 0) {
       return sendJson(res, 400, {
-        error: `Duplicate/over-collection blocked: ${member.name}'s Month ${monthNumber} due is ₹${monthlyDue}, and ₹${existingTotal} is already recorded (Approved or Pending). Remaining due: ₹${remaining}.`,
+        error: `${member.name}'s Month ${monthNumber} due of ₹${monthlyDue} is already recorded (Approved or Pending).`,
+      });
+    }
+    if (Math.round(amount) !== remaining) {
+      return sendJson(res, 400, {
+        error: `Amount is fixed to the remaining monthly due of ₹${remaining} in Read-Only Quick Cash mode.`,
       });
     }
 

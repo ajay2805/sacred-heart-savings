@@ -437,6 +437,12 @@ body {
   border-color: var(--primary);
 }
 
+.input[readonly] {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 .btn {
   border: 1px solid transparent;
   border-radius: 7px;

@@ -671,6 +671,7 @@ function renderCollectionsTab(container) {
           · <span style="color:var(--text-muted)">${esc(fmtDate(p.paid_date))}</span>
           ${p.submitter_phone ? `· <span style="color:var(--text-muted)">Ph: ${esc(p.submitter_phone)}</span>` : ''}
           ${p.receipt_ref ? `· <span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
+          ${p.notes ? `<div style="color:var(--text-muted);font-size:0.76rem">Note: ${esc(p.notes)}</div>` : ''}
           ${p.verification_status === 'Rejected' && p.rejection_reason ? `<div style="color:var(--danger);font-size:0.75rem">Reason: ${esc(p.rejection_reason)}</div>` : ''}
         </div>
         <div class="no-print" style="display:flex;gap:4px;flex-wrap:wrap">
@@ -716,6 +717,7 @@ function renderCollectionsTab(container) {
                 <span>by <strong>${esc(p.collected_by)}</strong> (${esc(fmtDate(p.paid_date))})</span>
                 ${p.submitter_phone ? `<span style="color:var(--text-muted)">Ph: ${esc(p.submitter_phone)}</span>` : ''}
                 ${p.receipt_ref ? `<span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
+                ${p.notes ? `<span style="color:var(--text-muted)">· Note: ${esc(p.notes)}</span>` : ''}
               </div>
               <div style="display:flex;gap:6px">
                 <button class="btn btn-success btn-sm" data-approve-payment="${p.id}">Approve</button>
@@ -783,34 +785,32 @@ function renderCollectionsTab(container) {
       </div>
     </div>
 
-    <div class="quick-bar no-print">
-      <div>
-        <div class="quick-bar-title">Quick Collect Defaults ${u ? '' : settings.allow_readonly_submit ? '(Read-Only Submission Mode)' : '(Sign in with PIN to record)'}</div>
-        <div style="font-size:0.78rem;color:var(--text-muted)">${
-          u
-            ? `Set mode &amp; date, then tap "${quickLabel}" on any member (asks confirmation before saving).`
-            : settings.allow_readonly_submit
-              ? `Tap "${quickLabel}" on any member to enter extra details (Name, Mode, Ref, Notes) — saved as Pending Verify for Treasurer.`
-              : 'Sign in with your PIN to record collections.'
-        }</div>
-      </div>
-      <div class="toolbar-group">
-        ${collectorControlHtml}
-        <label style="font-size:0.8rem;font-weight:600">Mode:
-          <select id="qcMode" class="select" style="margin-left:4px">
-            ${settings.payment_modes
-              .map(
-                (pm) =>
-                  `<option value="${esc(pm)}" ${pm === state.quickDefaults.payment_mode ? 'selected' : ''}>${esc(pm)}</option>`
-              )
-              .join('')}
-          </select>
-        </label>
-        <label style="font-size:0.8rem;font-weight:600">Date:
-          <input id="qcDate" type="date" class="input" value="${esc(state.quickDefaults.paid_date)}" style="margin-left:4px" />
-        </label>
-      </div>
-    </div>
+    ${
+      u
+        ? `<div class="quick-bar no-print">
+            <div>
+              <div class="quick-bar-title">Quick Collect Defaults</div>
+              <div style="font-size:0.78rem;color:var(--text-muted)">Set mode &amp; date, then tap "${quickLabel}" on any member (asks confirmation before saving).</div>
+            </div>
+            <div class="toolbar-group">
+              ${collectorControlHtml}
+              <label style="font-size:0.8rem;font-weight:600">Mode:
+                <select id="qcMode" class="select" style="margin-left:4px">
+                  ${settings.payment_modes
+                    .map(
+                      (pm) =>
+                        `<option value="${esc(pm)}" ${pm === state.quickDefaults.payment_mode ? 'selected' : ''}>${esc(pm)}</option>`
+                    )
+                    .join('')}
+                </select>
+              </label>
+              <label style="font-size:0.8rem;font-weight:600">Date:
+                <input id="qcDate" type="date" class="input" value="${esc(state.quickDefaults.paid_date)}" style="margin-left:4px" />
+              </label>
+            </div>
+          </div>`
+        : ''
+    }
 
     <div class="card no-print" style="padding:12px 14px">
       <div class="toolbar">
@@ -881,7 +881,7 @@ function renderCollectionsTab(container) {
                       balance > 0
                         ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
                              <button class="btn btn-primary btn-sm" data-quick-pay="${member.id}" data-amt="${balance}">${quickLabel} ${fmtINR(balance)}</button>
-                             <button class="btn btn-secondary btn-sm" data-collect-modal="${member.id}">Details</button>
+                             ${u || !settings.allow_readonly_submit ? `<button class="btn btn-secondary btn-sm" data-collect-modal="${member.id}">Details</button>` : ''}
                            </div>`
                         : isAdmin()
                           ? `<button class="btn btn-ghost btn-sm" data-collect-modal="${member.id}">+ Extra</button>`
@@ -947,9 +947,9 @@ function renderCollectionsTab(container) {
                     ${mPays.length > 0 ? renderPaymentLogs(mPays) : ''}
                     ${
                       balance > 0
-                        ? `<div class="mmc-actions">
+                        ? `<div class="mmc-actions" style="${u || !settings.allow_readonly_submit ? '' : 'grid-template-columns:1fr'}">
                              <button class="btn btn-primary" data-quick-pay="${member.id}" data-amt="${balance}">${quickLabel} ${fmtINR(balance)}</button>
-                             <button class="btn btn-secondary" data-collect-modal="${member.id}">Details</button>
+                             ${u || !settings.allow_readonly_submit ? `<button class="btn btn-secondary" data-collect-modal="${member.id}">Details</button>` : ''}
                            </div>`
                         : isAdmin()
                           ? `<button class="btn btn-ghost btn-sm" data-collect-modal="${member.id}">+ Add Extra Payment</button>`
@@ -988,11 +988,11 @@ function renderCollectionsTab(container) {
     });
   }
 
-  document.getElementById('qcMode').addEventListener('change', (e) => {
+  document.getElementById('qcMode')?.addEventListener('change', (e) => {
     state.quickDefaults.payment_mode = e.target.value;
     renderCollectionsTab(container);
   });
-  document.getElementById('qcDate').addEventListener('change', (e) => {
+  document.getElementById('qcDate')?.addEventListener('change', (e) => {
     state.quickDefaults.paid_date = e.target.value;
   });
 
@@ -1230,8 +1230,8 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
 
       <div class="form-row">
         <div class="field">
-          <label>Amount (₹)</label>
-          <input id="roAmount" type="number" min="1" max="${remaining || due}" required class="input" value="${defaultAmt}" />
+          <label>Amount (₹) — Fixed</label>
+          <input id="roAmount" type="number" readonly required class="input" value="${defaultAmt}" />
         </div>
         <div class="field">
           <label>Payment Date</label>
@@ -1262,15 +1262,9 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
         </div>
       </div>
 
-      <div class="form-row">
-        <div class="field">
-          <label>UPI / Receipt Ref (Optional)</label>
-          <input id="roRef" type="text" class="input" placeholder="GPay / UPI txn ID or receipt #" />
-        </div>
-        <div class="field">
-          <label>Notes / Handed To (Optional)</label>
-          <input id="roNotes" type="text" class="input" placeholder="e.g. Handed to Shamin after Mass" />
-        </div>
+      <div class="field">
+        <label>Notes / Details *</label>
+        <input id="roNotes" type="text" required minlength="2" class="input" placeholder="e.g. Handed cash to Shamin after Mass" />
       </div>
 
       <div class="modal-footer">
@@ -1308,7 +1302,6 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
       paid_date: document.getElementById('roDate').value,
       collected_by: document.getElementById('roCollector').value.trim(),
       payment_mode: document.getElementById('roMode').value.trim(),
-      receipt_ref: document.getElementById('roRef').value.trim(),
       notes: document.getElementById('roNotes').value.trim(),
     };
 
