@@ -665,7 +665,8 @@ function renderCollectionsTab(container) {
       <div class="payment-mini">
         <div>
           <strong>${fmtINR(p.amount)}</strong>
-          · <span>By <strong>${esc(p.collected_by)}</strong></span>
+          · <span>Collected by <strong>${esc(p.collected_by)}</strong></span>
+          ${p.entered_by && p.entered_by.includes('(Read-Only)') ? `· <span style="color:var(--text-muted)">Submitted by <strong>${esc(p.entered_by.replace(' (Read-Only)', ''))}</strong></span>` : ''}
           · <span class="badge badge-info">${esc(p.payment_mode)}</span>
           · ${renderPaymentBadge(p)}
           · <span style="color:var(--text-muted)">${esc(fmtDate(p.paid_date))}</span>
@@ -715,6 +716,7 @@ function renderCollectionsTab(container) {
                 <span>— <strong>${fmtINR(p.amount)}</strong> via</span>
                 <span class="badge badge-info">${esc(p.payment_mode)}</span>
                 <span>by <strong>${esc(p.collected_by)}</strong> (${esc(fmtDate(p.paid_date))})</span>
+                ${p.entered_by && p.entered_by.includes('(Read-Only)') ? `<span style="color:var(--text-muted)">· Submitted by <strong>${esc(p.entered_by.replace(' (Read-Only)', ''))}</strong></span>` : ''}
                 ${p.submitter_phone ? `<span style="color:var(--text-muted)">Ph: ${esc(p.submitter_phone)}</span>` : ''}
                 ${p.receipt_ref ? `<span style="color:var(--text-muted)">Ref: ${esc(p.receipt_ref)}</span>` : ''}
                 ${p.notes ? `<span style="color:var(--text-muted)">· Note: ${esc(p.notes)}</span>` : ''}
@@ -1240,8 +1242,13 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
       </div>
 
       <div class="field">
-        <label>Your Name / Collected By *</label>
-        <input id="roCollector" type="text" required minlength="2" class="input" placeholder="Who collected or paid?" />
+        <label>Your Name *</label>
+        <input id="roSubmittedBy" type="text" required minlength="2" class="input" placeholder="Who is entering / paying?" />
+      </div>
+
+      <div class="field">
+        <label>Collected By *</label>
+        <input id="roCollector" type="text" required minlength="2" class="input" placeholder="Who received the money?" />
         <div class="chip-row">
           ${settings.collectors
             .map((c) => `<button type="button" class="chip" data-ro-collector="${esc(c)}">${esc(c)}</button>`)
@@ -1263,8 +1270,8 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
       </div>
 
       <div class="field">
-        <label>Notes / Details *</label>
-        <input id="roNotes" type="text" required minlength="2" class="input" placeholder="e.g. Handed cash to Shamin after Mass" />
+        <label>Notes / Details (Optional)</label>
+        <input id="roNotes" type="text" class="input" placeholder="e.g. Handed cash after Sunday Mass" />
       </div>
 
       <div class="modal-footer">
@@ -1300,6 +1307,7 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
       month_number: monthNumber,
       amount: Number(document.getElementById('roAmount').value),
       paid_date: document.getElementById('roDate').value,
+      submitted_by: document.getElementById('roSubmittedBy').value.trim(),
       collected_by: document.getElementById('roCollector').value.trim(),
       payment_mode: document.getElementById('roMode').value.trim(),
       notes: document.getElementById('roNotes').value.trim(),

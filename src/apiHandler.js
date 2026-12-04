@@ -347,6 +347,7 @@ export async function handleApi(req, res, pathname, port = 3456) {
     const memberId = Number(body.member_id);
     const monthNumber = Number(body.month_number);
     const amount = Number(body.amount);
+    const submittedBy = String(body.submitted_by || '').trim();
     const collectedBy = String(body.collected_by || '').trim();
     const submitterPhone = String(body.submitter_phone || '').trim();
     const paymentMode = String(body.payment_mode || '').trim();
@@ -357,11 +358,11 @@ export async function handleApi(req, res, pathname, port = 3456) {
     if (!memberId || !monthNumber || !Number.isFinite(amount) || amount <= 0) {
       return sendJson(res, 400, { error: 'Valid member, month, and positive amount are required.' });
     }
-    if (collectedBy.length < 2) {
-      return sendJson(res, 400, { error: 'Please enter your name (Collected / Paid By).' });
+    if (submittedBy.length < 2) {
+      return sendJson(res, 400, { error: 'Please enter Your Name.' });
     }
-    if (notes.length < 2) {
-      return sendJson(res, 400, { error: 'Please enter notes / details (e.g. handed to whom).' });
+    if (collectedBy.length < 2) {
+      return sendJson(res, 400, { error: 'Please enter Collected By (who received the payment).' });
     }
     if (!paymentMode) {
       return sendJson(res, 400, { error: 'Please select a payment mode.' });
@@ -415,17 +416,17 @@ export async function handleApi(req, res, pathname, port = 3456) {
       paidDate,
       receiptRef,
       notes,
-      `${collectedBy} (Read-Only)`,
+      `${submittedBy} (Read-Only)`,
       submitterPhone
     );
 
     await logAudit({
-      actorName: `${collectedBy} (Read-Only)`,
+      actorName: `${submittedBy} (Read-Only)`,
       actorRole: 'public',
       action: 'PAYMENT_SUBMITTED_READONLY',
       targetType: 'payment',
       targetId: info.lastInsertRowid,
-      details: `${member.name} (M${monthNumber}): ₹${Math.round(amount)} via ${paymentMode}, by ${collectedBy} [Pending]`,
+      details: `${member.name} (M${monthNumber}): ₹${Math.round(amount)} via ${paymentMode}, collected by ${collectedBy}, entered by ${submittedBy} [Pending]`,
     });
 
     const user = await getSessionUser(getAuthToken(req));
