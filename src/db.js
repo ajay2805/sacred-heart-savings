@@ -172,12 +172,22 @@ const INITIAL_MEMBERS = [
   { serial_no: 25, name: 'Rathi', shares: 2 },
 ];
 
-function firstSundayOfMonth(year, month1Based) {
-  const d = new Date(Date.UTC(year, month1Based - 1, 1));
-  const day = d.getUTCDay();
-  const offset = day === 0 ? 0 : 7 - day;
-  d.setUTCDate(1 + offset);
-  return d.toISOString().slice(0, 10);
+function normalizeDrawWeek(val) {
+  const s = String(val || '1').trim().toLowerCase();
+  return ['1', '2', '3', '4', 'last'].includes(s) ? s : '1';
+}
+
+function sundayForDrawWeek(year, month1Based, drawWeek = '1') {
+  const week = normalizeDrawWeek(drawWeek);
+  if (week === 'last') {
+    const lastDay = new Date(Date.UTC(year, month1Based, 0));
+    lastDay.setUTCDate(lastDay.getUTCDate() - lastDay.getUTCDay());
+    return lastDay.toISOString().slice(0, 10);
+  }
+  const first = new Date(Date.UTC(year, month1Based - 1, 1));
+  const offset = first.getUTCDay() === 0 ? 0 : 7 - first.getUTCDay();
+  first.setUTCDate(1 + offset + (Number(week) - 1) * 7);
+  return first.toISOString().slice(0, 10);
 }
 
 function addMonthsYM(startYM, offset) {
@@ -353,6 +363,7 @@ async function seedIfNeeded(b) {
     total_months: '10',
     draws_per_month: '6',
     start_month: '2026-12',
+    draw_week: '1',
     date_format: 'DD/MM/YYYY',
     allow_readonly_submit: '1',
     collectors: JSON.stringify(['Treasurer', 'Shamin', 'Shyjan', 'Merlin Libin']),
@@ -390,15 +401,17 @@ async function seedIfNeeded(b) {
   if (monthCount === 0) {
     const startRow = await b.get("SELECT value FROM settings WHERE key = 'start_month'");
     const totalRow = await b.get("SELECT value FROM settings WHERE key = 'total_months'");
+    const weekRow = await b.get("SELECT value FROM settings WHERE key = 'draw_week'");
     const startYM = startRow?.value || '2026-12';
     const totalMonths = Number(totalRow?.value || 10);
+    const drawWeek = normalizeDrawWeek(weekRow?.value);
     const stmts = [];
     for (let i = 1; i <= totalMonths; i++) {
       const ym = addMonthsYM(startYM, i - 1);
       const [y, mo] = ym.split('-').map(Number);
       stmts.push({
         sql: 'INSERT OR IGNORE INTO months (month_number, label, month_ym, kulukal_date) VALUES (?, ?, ?, ?)',
-        args: [i, `Month ${i} (${formatMonthLabel(ym)})`, ym, firstSundayOfMonth(y, mo)],
+        args: [i, `Month ${i} (${formatMonthLabel(ym)})`, ym, sundayForDrawWeek(y, mo, drawWeek)],
       });
     }
     await b.batch(stmts);
@@ -447,6 +460,7 @@ export async function getAllSettings() {
     total_months: Number(obj.total_months || 10),
     draws_per_month: Number(obj.draws_per_month || 6),
     start_month: obj.start_month || '2026-12',
+    draw_week: normalizeDrawWeek(obj.draw_week),
     date_format: obj.date_format || 'DD/MM/YYYY',
     allow_readonly_submit: obj.allow_readonly_submit !== '0',
     collectors: safeJsonParse(obj.collectors, ['Treasurer']),
@@ -456,8 +470,13 @@ export async function getAllSettings() {
 
 export async function updateSettings(updates) {
   const oldStart = await getSetting('start_month', '2026-12');
+  const oldDrawWeek = normalizeDrawWeek(await getSetting('draw_week', '1'));
+  const normalizedUpdates = { ...updates };
+  if (normalizedUpdates.draw_week !== undefined) {
+    normalizedUpdates.draw_week = normalizeDrawWeek(normalizedUpdates.draw_week);
+  }
   const stmts = [];
-  for (const [k, v] of Object.entries(updates)) {
+  for (const [k, v] of Object.entries(normalizedUpdates)) {
     if (Array.isArray(v)) {
       stmts.push({
         sql: 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
@@ -473,18 +492,36 @@ export async function updateSettings(updates) {
   if (stmts.length > 0) {
     await db.batch(stmts);
   }
-  if (updates.start_month && updates.start_month !== oldStart) {
+  const nextStart = normalizedUpdates.start_month || oldStart;
+  const nextDrawWeek = normalizedUpdates.draw_week !== undefined ? normalizedUpdates.draw_week : oldDrawWeek;
+  const startChanged = Boolean(normalizedUpdates.start_month && normalizedUpdates.start_month !== oldStart);
+  const weekChanged = normalizedUpdates.draw_week !== undefined && nextDrawWeek !== oldDrawWeek;
+  if (startChanged) {
     const totalMonths = Number(await getSetting('total_months', '10'));
     const monthStmts = [];
     for (let i = 1; i <= totalMonths; i++) {
-      const ym = addMonthsYM(updates.start_month, i - 1);
+      const ym = addMonthsYM(nextStart, i - 1);
       const [y, mo] = ym.split('-').map(Number);
       monthStmts.push({
         sql: 'UPDATE months SET label = ?, month_ym = ?, kulukal_date = ? WHERE month_number = ?',
-        args: [`Month ${i} (${formatMonthLabel(ym)})`, ym, firstSundayOfMonth(y, mo), i],
+        args: [`Month ${i} (${formatMonthLabel(ym)})`, ym, sundayForDrawWeek(y, mo, nextDrawWeek), i],
       });
     }
     await db.batch(monthStmts);
+  } else if (weekChanged) {
+    const existingMonths = await db.all('SELECT month_number, month_ym FROM months ORDER BY month_number ASC');
+    const monthStmts = existingMonths
+      .filter((m) => m.month_ym && m.month_ym.includes('-'))
+      .map((m) => {
+        const [y, mo] = m.month_ym.split('-').map(Number);
+        return {
+          sql: 'UPDATE months SET kulukal_date = ? WHERE month_number = ?',
+          args: [sundayForDrawWeek(y, mo, nextDrawWeek), m.month_number],
+        };
+      });
+    if (monthStmts.length > 0) {
+      await db.batch(monthStmts);
+    }
   }
 }
 

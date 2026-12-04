@@ -269,6 +269,15 @@ function getMemberDue(member) {
   return member.shares * state.data.settings.share_amount;
 }
 
+function getDrawWeekLabel(drawWeek) {
+  const w = String(drawWeek || state.data?.settings?.draw_week || '1');
+  if (w === '2') return '2nd Sunday Draw';
+  if (w === '3') return '3rd Sunday Draw';
+  if (w === '4') return '4th Sunday Draw';
+  if (w === 'last') return 'Last Sunday Draw';
+  return '1st Sunday Draw';
+}
+
 // Active payments (Approved + Pending count toward member due so duplicate entries are prevented; Rejected excluded)
 function getMemberMonthPayments(memberId, monthNumber, includeRejected = true) {
   return state.data.payments.filter(
@@ -426,8 +435,11 @@ function renderMonthStrip() {
 
   const { months, settings } = state.data;
   const activeMonthObj = months.find((m) => m.month_number === state.selectedMonth) || months[0];
+  const drawWeekLabel = getDrawWeekLabel(settings.draw_week);
+  const stripLbl = document.getElementById('stripDrawLabel');
+  if (stripLbl) stripLbl.textContent = `Select Savings Month (${drawWeekLabel}):`;
   document.getElementById('selectedMonthMeta').textContent = activeMonthObj
-    ? `${activeMonthObj.label} · 1st Sunday Draw: ${activeMonthObj.kulukal_date ? fmtDate(activeMonthObj.kulukal_date) : 'Not set'}`
+    ? `${activeMonthObj.label} · ${drawWeekLabel}: ${activeMonthObj.kulukal_date ? fmtDate(activeMonthObj.kulukal_date) : 'Not set'}`
     : '';
 
   const strip = document.getElementById('monthStrip');
@@ -1523,7 +1535,7 @@ function renderKulukalTab(container) {
       <div>
         <h2 style="margin:0;font-size:1.05rem">${esc(monthObj?.label || `Month ${mNum}`)} — Draw Selected Winners</h2>
         <p style="margin:4px 0 0;font-size:0.85rem;color:var(--text-muted)">
-          Record the ${totalSlots} winners selected in the church 1st Sunday Draw (${fmtINR(settings.payout_amount)} payout each). ${admin ? '' : '(Admin sign-in required to modify winners)'}
+          Record the ${totalSlots} winners selected in the church ${esc(getDrawWeekLabel(settings.draw_week))} (${fmtINR(settings.payout_amount)} payout each). ${admin ? '' : '(Admin sign-in required to modify winners)'}
         </p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -1806,7 +1818,7 @@ function openEditMonthModal(monthObj) {
         <input id="moLabel" type="text" class="input" required value="${esc(monthObj.label)}" />
       </div>
       <div class="field">
-        <label>1st Sunday Draw Date</label>
+        <label>${esc(getDrawWeekLabel())} Date</label>
         <input id="moDate" type="date" class="input" value="${esc(monthObj.kulukal_date || '')}" />
       </div>
       <div class="field">
@@ -2335,15 +2347,27 @@ function renderMembersTab(container) {
               <input id="setDrawsPerMonth" type="number" class="input" value="${settings.draws_per_month}" ${admin ? '' : 'disabled'} required />
             </div>
           </div>
-          <div class="field">
-            <label>Display Date Format</label>
-            <select id="setDateFormat" class="select" ${admin ? '' : 'disabled'}>
-              <option value="DD/MM/YYYY" ${settings.date_format === 'DD/MM/YYYY' ? 'selected' : ''}>DD/MM/YYYY (e.g. 02/12/2026)</option>
-              <option value="DD-MM-YYYY" ${settings.date_format === 'DD-MM-YYYY' ? 'selected' : ''}>DD-MM-YYYY (e.g. 02-12-2026)</option>
-              <option value="DD MMM YYYY" ${settings.date_format === 'DD MMM YYYY' ? 'selected' : ''}>DD MMM YYYY (e.g. 02 Dec 2026)</option>
-              <option value="YYYY-MM-DD" ${settings.date_format === 'YYYY-MM-DD' ? 'selected' : ''}>YYYY-MM-DD (e.g. 2026-12-02)</option>
-              <option value="MM/DD/YYYY" ${settings.date_format === 'MM/DD/YYYY' ? 'selected' : ''}>MM/DD/YYYY (e.g. 12/02/2026)</option>
-            </select>
+          <div class="form-row">
+            <div class="field">
+              <label>Draw Week (Monthly Schedule)</label>
+              <select id="setDrawWeek" class="select" ${admin ? '' : 'disabled'}>
+                <option value="1" ${(settings.draw_week || '1') === '1' ? 'selected' : ''}>1st Week (1st Sunday — Default)</option>
+                <option value="2" ${settings.draw_week === '2' ? 'selected' : ''}>2nd Week (2nd Sunday)</option>
+                <option value="3" ${settings.draw_week === '3' ? 'selected' : ''}>3rd Week (3rd Sunday)</option>
+                <option value="4" ${settings.draw_week === '4' ? 'selected' : ''}>4th Week (4th Sunday)</option>
+                <option value="last" ${settings.draw_week === 'last' ? 'selected' : ''}>Last Week (Last Sunday)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Display Date Format</label>
+              <select id="setDateFormat" class="select" ${admin ? '' : 'disabled'}>
+                <option value="DD/MM/YYYY" ${settings.date_format === 'DD/MM/YYYY' ? 'selected' : ''}>DD/MM/YYYY (e.g. 02/12/2026)</option>
+                <option value="DD-MM-YYYY" ${settings.date_format === 'DD-MM-YYYY' ? 'selected' : ''}>DD-MM-YYYY (e.g. 02-12-2026)</option>
+                <option value="DD MMM YYYY" ${settings.date_format === 'DD MMM YYYY' ? 'selected' : ''}>DD MMM YYYY (e.g. 02 Dec 2026)</option>
+                <option value="YYYY-MM-DD" ${settings.date_format === 'YYYY-MM-DD' ? 'selected' : ''}>YYYY-MM-DD (e.g. 2026-12-02)</option>
+                <option value="MM/DD/YYYY" ${settings.date_format === 'MM/DD/YYYY' ? 'selected' : ''}>MM/DD/YYYY (e.g. 12/02/2026)</option>
+              </select>
+            </div>
           </div>
           <div class="field">
             <label>Read-Only Mode Quick Submit</label>
@@ -2466,6 +2490,7 @@ function renderMembersTab(container) {
             share_amount: Number(document.getElementById('setShareAmt').value),
             payout_amount: Number(document.getElementById('setPayoutAmt').value),
             draws_per_month: Number(document.getElementById('setDrawsPerMonth').value),
+            draw_week: document.getElementById('setDrawWeek').value,
             date_format: document.getElementById('setDateFormat').value,
             allow_readonly_submit: document.getElementById('setAllowReadonlySubmit').value,
             collectors,
@@ -3007,7 +3032,7 @@ function exportCompleteReportCSV(scopeType, monthNumber) {
 
   rows.push([]);
   rows.push(['=== SECTION 3: DRAW WINNERS & PAYOUT DETAILS ===']);
-  rows.push(['Month', '1st Sunday Draw Date', 'Draw #', 'Serial #', 'Winner Name', 'Phone', 'Shares', 'Payout Amount (₹)', 'Payout Status', 'Paid By', 'Payout Mode', 'Payout Date', 'Notes']);
+  rows.push(['Month', `${getDrawWeekLabel(settings.draw_week)} Date`, 'Draw #', 'Serial #', 'Winner Name', 'Phone', 'Shares', 'Payout Amount (₹)', 'Payout Status', 'Paid By', 'Payout Mode', 'Payout Date', 'Notes']);
   for (const w of ds.winnerRows) {
     rows.push([w.month, w.draw_date, w.draw_number, w.serial_no, w.member_name, w.phone, w.shares, w.payout_amount, w.payout_status, w.paid_by, w.payout_mode, w.payout_date, w.notes]);
   }
