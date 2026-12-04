@@ -790,7 +790,7 @@ function renderCollectionsTab(container) {
           u
             ? `Set mode &amp; date, then tap "${quickLabel}" on any member (asks confirmation before saving).`
             : settings.allow_readonly_submit
-              ? `Tap "${quickLabel}" on any member to enter extra details (Name, Phone, Ref) — saved as Pending Verify for Treasurer.`
+              ? `Tap "${quickLabel}" on any member to enter extra details (Name, Mode, Ref, Notes) — saved as Pending Verify for Treasurer.`
               : 'Sign in with your PIN to record collections.'
         }</div>
       </div>
@@ -1219,7 +1219,7 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
     `
     <form id="roPaymentForm" class="form-grid">
       <div style="background:#fffbeb;padding:10px 12px;border-radius:8px;border:1px solid #fcd34d;font-size:0.83rem;color:#92400e">
-        <strong>Pending Treasurer Approval:</strong> Please fill in your name and phone number below. This entry will be marked <strong>Pending Verify</strong> until the Treasurer approves it.
+        <strong>Pending Treasurer Approval:</strong> Please fill in your name and payment details below. This entry will be marked <strong>Pending Verify</strong> until the Treasurer approves it.
       </div>
 
       <div style="background:var(--surface-alt);padding:10px 12px;border-radius:8px;border:1px solid var(--border);font-size:0.85rem">
@@ -1239,14 +1239,13 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
         </div>
       </div>
 
-      <div class="form-row">
-        <div class="field">
-          <label>Your Name / Collected By *</label>
-          <input id="roCollector" type="text" required minlength="2" class="input" placeholder="Who collected or paid?" />
-        </div>
-        <div class="field">
-          <label>Your Phone Number *</label>
-          <input id="roPhone" type="tel" required minlength="6" class="input" placeholder="e.g. 9876543210" />
+      <div class="field">
+        <label>Your Name / Collected By *</label>
+        <input id="roCollector" type="text" required minlength="2" class="input" placeholder="Who collected or paid?" />
+        <div class="chip-row">
+          ${settings.collectors
+            .map((c) => `<button type="button" class="chip" data-ro-collector="${esc(c)}">${esc(c)}</button>`)
+            .join('')}
         </div>
       </div>
 
@@ -1282,6 +1281,14 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
     `
   );
 
+  document.querySelectorAll('[data-ro-collector]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.getElementById('roCollector').value = chip.dataset.roCollector;
+      document.querySelectorAll('[data-ro-collector]').forEach((c) => c.classList.remove('selected'));
+      chip.classList.add('selected');
+    });
+  });
+
   document.querySelectorAll('[data-ro-mode]').forEach((chip) => {
     chip.addEventListener('click', () => {
       document.getElementById('roMode').value = chip.dataset.roMode;
@@ -1300,7 +1307,6 @@ function openReadOnlySubmitModal(memberId, monthNumber, fixedAmount = null) {
       amount: Number(document.getElementById('roAmount').value),
       paid_date: document.getElementById('roDate').value,
       collected_by: document.getElementById('roCollector').value.trim(),
-      submitter_phone: document.getElementById('roPhone').value.trim(),
       payment_mode: document.getElementById('roMode').value.trim(),
       receipt_ref: document.getElementById('roRef').value.trim(),
       notes: document.getElementById('roNotes').value.trim(),
@@ -2337,7 +2343,7 @@ function renderMembersTab(container) {
           <div class="field">
             <label>Read-Only Mode Quick Submit</label>
             <select id="setAllowReadonlySubmit" class="select" ${admin ? '' : 'disabled'}>
-              <option value="1" ${settings.allow_readonly_submit !== false ? 'selected' : ''}>Enabled (Anyone can submit with Name &amp; Phone — Pending Admin Verify)</option>
+              <option value="1" ${settings.allow_readonly_submit !== false ? 'selected' : ''}>Enabled (Anyone can submit with Name &amp; Details — Pending Admin Verify)</option>
               <option value="0" ${settings.allow_readonly_submit === false ? 'selected' : ''}>Disabled (Only PIN-signed Collectors &amp; Admin can submit)</option>
             </select>
           </div>

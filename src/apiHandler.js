@@ -360,9 +360,6 @@ export async function handleApi(req, res, pathname, port = 3456) {
     if (collectedBy.length < 2) {
       return sendJson(res, 400, { error: 'Please enter your name (Collected / Paid By).' });
     }
-    if (submitterPhone.replace(/\D/g, '').length < 6) {
-      return sendJson(res, 400, { error: 'Please enter a valid contact phone number.' });
-    }
     if (!paymentMode) {
       return sendJson(res, 400, { error: 'Please select a payment mode.' });
     }
@@ -420,7 +417,7 @@ export async function handleApi(req, res, pathname, port = 3456) {
       action: 'PAYMENT_SUBMITTED_READONLY',
       targetType: 'payment',
       targetId: info.lastInsertRowid,
-      details: `${member.name} (M${monthNumber}): ₹${Math.round(amount)} via ${paymentMode}, by ${collectedBy} (Ph: ${submitterPhone}) [Pending]`,
+      details: `${member.name} (M${monthNumber}): ₹${Math.round(amount)} via ${paymentMode}, by ${collectedBy} [Pending]`,
     });
 
     const user = await getSessionUser(getAuthToken(req));
