@@ -200,9 +200,9 @@ export async function ensureDbReady() {
     initPromise = (async () => {
       backend = await createBackend();
 
-      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v3 is set
+      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v4 is set
       try {
-        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v3'");
+        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v4'");
         if (readyRow?.value === '1') {
           return;
         }
@@ -326,7 +326,10 @@ export async function ensureDbReady() {
 
       await seedIfNeeded(backend);
       await backend.run(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v3', '1')"
+        "UPDATE settings SET value = 'Monthly Draw Savings' WHERE key = 'fund_name' AND value = 'Monthly Kulukal Savings'"
+      );
+      await backend.run(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v4', '1')"
       );
     })().catch((err) => {
       initPromise = null;
@@ -341,7 +344,7 @@ async function seedIfNeeded(b) {
   const defaultSettings = {
     church_name: 'Sacred Heart of Jesus Church',
     organization_name: 'Ilinar Iyakam',
-    fund_name: 'Monthly Kulukal Savings',
+    fund_name: 'Monthly Draw Savings',
     share_amount: '100',
     payout_amount: '950',
     total_months: '10',
@@ -435,7 +438,7 @@ export async function getAllSettings() {
   return {
     church_name: obj.church_name || 'Sacred Heart of Jesus Church',
     organization_name: obj.organization_name || 'Ilinar Iyakam',
-    fund_name: obj.fund_name || 'Monthly Kulukal Savings',
+    fund_name: obj.fund_name || 'Monthly Draw Savings',
     share_amount: Number(obj.share_amount || 100),
     payout_amount: Number(obj.payout_amount || 950),
     total_months: Number(obj.total_months || 10),

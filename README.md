@@ -1,7 +1,7 @@
-# Sacred Heart of Jesus Church — Monthly Kulukal Savings
+# Sacred Heart of Jesus Church — Monthly Draw Savings
 **Run by Ilinar Iyakam**
 
-A mobile-responsive savings & Kulukal tracking web application that runs both **locally on Windows** (`data/savings.db`) and **in the cloud on Vercel + Turso** (100% free).
+A mobile-responsive savings & Draw tracking web application that runs both **locally on Windows** (`data/savings.db`) and **in the cloud on Vercel + Turso** (100% free).
 
 ## Option A: Run Locally on Windows
 1. Double-click **`Start Sacred Heart Savings.bat`** (or run `npm start`).

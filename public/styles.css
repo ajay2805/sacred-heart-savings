@@ -702,7 +702,7 @@ tr:hover td {
   gap: 8px;
 }
 
-/* Kulukal Cards */
+/* Draw Cards */
 .draws-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));

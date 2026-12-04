@@ -1494,7 +1494,7 @@ function openEditPaymentModal(paymentId) {
   openCollectModal(payment.member_id, payment.month_number, payment);
 }
 
-/* ==================== TAB 2: KULUKAL WINNERS ==================== */
+/* ==================== TAB 2: DRAW WINNERS ==================== */
 function renderKulukalTab(container) {
   const { settings, members, months, winners } = state.data;
   const mNum = state.selectedMonth;
@@ -1519,9 +1519,9 @@ function renderKulukalTab(container) {
   container.innerHTML = `
     <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
       <div>
-        <h2 style="margin:0;font-size:1.05rem">${esc(monthObj?.label || `Month ${mNum}`)} — Kulukal Selected Winners</h2>
+        <h2 style="margin:0;font-size:1.05rem">${esc(monthObj?.label || `Month ${mNum}`)} — Draw Selected Winners</h2>
         <p style="margin:4px 0 0;font-size:0.85rem;color:var(--text-muted)">
-          Record the ${totalSlots} winners selected in the church 1st Sunday Kulukal (${fmtINR(settings.payout_amount)} payout each). ${admin ? '' : '(Admin sign-in required to modify winners)'}
+          Record the ${totalSlots} winners selected in the church 1st Sunday Draw (${fmtINR(settings.payout_amount)} payout each). ${admin ? '' : '(Admin sign-in required to modify winners)'}
         </p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -1539,7 +1539,7 @@ function renderKulukalTab(container) {
           return `
             <div class="draw-card">
               <div class="draw-card-head">
-                <span class="draw-num">Kulukal #${drawNumber}</span>
+                <span class="draw-num">Draw #${drawNumber}</span>
                 ${
                   winner
                     ? isPaid
@@ -1599,7 +1599,7 @@ function renderKulukalTab(container) {
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 10px;font-size:0.98rem">All Members — Share Eligibility &amp; Kulukal Wins Summary</h3>
+      <h3 style="margin:0 0 10px;font-size:0.98rem">All Members — Share Eligibility &amp; Draw Wins Summary</h3>
       <div class="table-wrap resp-table-wrap" style="box-shadow:none">
         <table class="resp-table">
           <thead>
@@ -1655,8 +1655,8 @@ function renderKulukalTab(container) {
   container.querySelectorAll('[data-del-winner]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const ok = await showConfirm({
-        title: 'Clear Kulukal Winner Slot',
-        messageHtml: '<p style="margin:0">Are you sure you want to clear this Kulukal winner slot?</p>',
+        title: 'Clear Draw Winner Slot',
+        messageHtml: '<p style="margin:0">Are you sure you want to clear this Draw winner slot?</p>',
         confirmText: 'Clear Slot',
         cancelText: 'Cancel',
         danger: true,
@@ -1666,7 +1666,7 @@ function renderKulukalTab(container) {
         const res = await api(`/api/winners/${btn.dataset.delWinner}`, { method: 'DELETE' });
         state.data = res.state;
         renderAll();
-        await showAlert('Slot Cleared', 'The Kulukal winner slot has been cleared.', 'success');
+        await showAlert('Slot Cleared', 'The Draw winner slot has been cleared.', 'success');
       } catch (err) {
         await showAlert('Error', err.message, 'danger');
       }
@@ -1688,11 +1688,11 @@ function openWinnerModal(monthNumber, drawNumber) {
   const winsMap = getMemberWinsMap();
 
   openModal(
-    `${monthObj?.label || `Month ${monthNumber}`} — Kulukal #${drawNumber}`,
+    `${monthObj?.label || `Month ${monthNumber}`} — Draw #${drawNumber}`,
     `
     <form id="winnerForm" class="form-grid">
       <div class="field">
-        <label>Selected Winner (from Church Kulukal)</label>
+        <label>Selected Winner (from Church Draw)</label>
         <select id="winMember" class="select" required>
           <option value="">-- Select Member --</option>
           ${members
@@ -1752,7 +1752,7 @@ function openWinnerModal(monthNumber, drawNumber) {
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="btnCancelWin">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Kulukal Winner</button>
+        <button type="submit" class="btn btn-primary">Save Draw Winner</button>
       </div>
     </form>
     `
@@ -1787,7 +1787,7 @@ function openWinnerModal(monthNumber, drawNumber) {
       state.data = res.state;
       closeModal();
       renderAll();
-      await showAlert('Winner Saved', `Kulukal #${drawNumber} winner has been recorded.`, 'success');
+      await showAlert('Winner Saved', `Draw #${drawNumber} winner has been recorded.`, 'success');
     } catch (err) {
       await showAlert('Error', err.message, 'danger');
     }
@@ -1804,7 +1804,7 @@ function openEditMonthModal(monthObj) {
         <input id="moLabel" type="text" class="input" required value="${esc(monthObj.label)}" />
       </div>
       <div class="field">
-        <label>1st Sunday Kulukal Date</label>
+        <label>1st Sunday Draw Date</label>
         <input id="moDate" type="date" class="input" value="${esc(monthObj.kulukal_date || '')}" />
       </div>
       <div class="field">
@@ -2323,7 +2323,7 @@ function renderMembersTab(container) {
           </div>
           <div class="form-row">
             <div class="field">
-              <label>Kulukal Payout (₹)</label>
+              <label>Draw Payout (₹)</label>
               <input id="setPayoutAmt" type="number" class="input" value="${settings.payout_amount}" ${admin ? '' : 'disabled'} required />
             </div>
             <div class="field">
@@ -2668,7 +2668,7 @@ function copyWhatsAppSummary(monthNumber) {
     text += `*Pending (${pendingLines.length}):*\n${pendingLines.join('\n')}\n\n`;
   }
   if (monthWinners.length > 0) {
-    text += `*Kulukal Winners (${monthWinners.length}/${settings.draws_per_month}):*\n`;
+    text += `*Draw Winners (${monthWinners.length}/${settings.draws_per_month}):*\n`;
     for (const w of monthWinners) {
       const mem = members.find((m) => m.id === w.member_id);
       text += `🏆 #${w.draw_number}: ${mem?.name || 'Unknown'} (${fmtINR(w.payout_amount)} - ${w.payout_status})\n`;
