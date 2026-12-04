@@ -200,9 +200,9 @@ export async function ensureDbReady() {
     initPromise = (async () => {
       backend = await createBackend();
 
-      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v4 is set
+      // Fast path on warm/existing databases: skip DDL & seeding if schema_ready_v5 is set
       try {
-        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v4'");
+        const readyRow = await backend.get("SELECT value FROM settings WHERE key = 'schema_ready_v5'");
         if (readyRow?.value === '1') {
           return;
         }
@@ -326,10 +326,10 @@ export async function ensureDbReady() {
 
       await seedIfNeeded(backend);
       await backend.run(
-        "UPDATE settings SET value = 'Monthly Draw Savings' WHERE key = 'fund_name' AND value = 'Monthly Kulukal Savings'"
+        "UPDATE settings SET value = 'Monthly Draw Savings' WHERE key = 'fund_name' AND (value LIKE '%Kulukal%' OR value = 'Monthly  Savings')"
       );
       await backend.run(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v4', '1')"
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_ready_v5', '1')"
       );
     })().catch((err) => {
       initPromise = null;
