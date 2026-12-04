@@ -390,7 +390,7 @@ function renderHeader() {
   document.getElementById('orgBadge').textContent = `Run by ${settings.organization_name}`;
   document.getElementById('fundSubtitle').textContent =
     `${settings.fund_name} · ${members.length} Members · ${totalShares} Shares · ${fmtINR(settings.share_amount)}/share · ${fmtINR(monthlyTarget)}/month`;
-  document.title = `${settings.church_name} — ${settings.fund_name}`;
+  document.title = `${settings.church_name} - ${settings.organization_name} Monthly Savings`;
 
   const u = currentUser();
   const admin = isAdmin();
